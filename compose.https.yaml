@@ -1,0 +1,21 @@
+services:
+  gateway:
+    environment:
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      gateway: {condition: service_healthy}
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN:?Set RELAY_DOMAIN to the public API hostname}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tlsdata:/data
+      - tlsconfig:/config
+volumes:
+  tlsdata:
+  tlsconfig:

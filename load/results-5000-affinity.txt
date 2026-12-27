@@ -1,0 +1,22 @@
+Warmup completed 800 streams, excluded from measurement
+Target 5000 streams, ramp up to 80/s
+Opening batch 1, closing batch 1 at up to 100/s
+Client driver k6
+Observed opening rate 73.47/s
+Open gateway streams 5000, provider 5000
+Test JVM at barrier, RSS 1457016 KiB, allowed CPUs 0-1
+Open gateway streams 5000, provider 5000
+Sent 20000 timed deltas in 20.95 seconds, 954.7/s
+Open gateway streams 5000, provider 5000
+k6 peak in flight 5000, HTTP failures 0, ordered updates 20000
+CPU group during measurement, core-seconds 67.91, throttled periods 6, aggregate throttled ms 36.2
+Budget admission calls 5000, mean 1.39 ms, over 15 ms 10
+Budget settlement calls 5000, mean 1.41 ms, over 15 ms 12
+Completed 5000 streams including usage and [DONE]
+k6 HTTP duration less hold in ms, p50 6.13, p95 13.16, p99 36.83
+k6 elapsed time less hold in ms, p50 6.67, p95 14.03, p99 42.48
+Verified 5800 persisted requests including warmup, Redis and PostgreSQL both 232000000 nanodollars
+[INFO] BUILD SUCCESS
+
+External profiler, 100 ms cgroup sampling from 8 s after servlet initialization through shutdown start
+approx interval sec 150.3 CPU core-seconds 70.44 throttled periods 6 throttled aggregate ms 36.2 longest JVM safepoint ms 13.663 total 20.587

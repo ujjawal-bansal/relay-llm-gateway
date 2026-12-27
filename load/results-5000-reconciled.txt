@@ -1,0 +1,33 @@
+Warmup completed 800 streams, excluded from measurement
+Target 5000 streams, ramp up to 80/s
+Opening batch 1, closing batch 1 at up to 100/s
+Launched 1000, first delta received 1000
+Launched 2000, first delta received 2000
+Launched 3000, first delta received 3000
+Launched 4000, first delta received 4000
+Launched 5000, first delta received 5000
+Observed opening rate 76.30/s
+Open client streams 5000, gateway 5000, provider 5000
+Open client streams 5000, gateway 5000, provider 5000
+Delivered 20000 timed deltas in 20.70 seconds, 966.3/s
+Open client streams 5000, gateway 5000, provider 5000
+Budget admission calls 5000, mean 1.28 ms, over 15 ms 6
+Budget settlement calls 5000, mean 1.01 ms, over 15 ms 3
+Completed 5000 streams including usage and [DONE]
+First delta from request start in ms, p50 5.57, p95 11.98, p99 31.37
+Before provider in ms, p50 4.37, p95 9.61, p99 25.01
+Client connection setup in ms, p50 0.53, p95 2.42, p99 5.37
+Client connected to provider request in ms, p50 3.61, p95 8.43, p99 19.34
+After provider in ms, p50 1.78, p95 5.28, p99 8.87
+Final content delivery in ms, p50 0.60, p95 2.69, p99 4.65
+Final content to [DONE] in ms, p50 0.85, p95 3.74, p99 5.93
+HTTP end after [DONE] in ms, p50 0.03, p95 0.18, p99 0.81
+Delta delivery during full concurrency in ms, p50 1.17, p95 3.49, p99 6.01
+Overhead for requests 1 to 1000 in ms, p50 6.40, p95 11.86, p99 17.74
+Overhead for requests 1001 to 2000 in ms, p50 7.75, p95 19.73, p99 56.89
+Overhead for requests 2001 to 3000 in ms, p50 6.29, p95 11.92, p99 38.48
+Overhead for requests 3001 to 4000 in ms, p50 6.32, p95 10.97, p99 15.84
+Overhead for requests 4001 to 5000 in ms, p50 6.75, p95 12.35, p99 59.04
+Duration minus provider hold in ms, p50 6.70, p95 13.39, p99 37.16
+Verified 5800 persisted requests including warmup, Redis and PostgreSQL both 232000000 nanodollars
+[INFO] BUILD SUCCESS

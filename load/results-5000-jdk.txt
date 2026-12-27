@@ -1,0 +1,28 @@
+JDK 25 client, repeat run
+Warmup completed 800 streams, excluded from measurement
+Target 5000 streams, ramp up to 80/s
+Opening batch 1, closing batch 1 at up to 100/s
+Client driver k6
+Observed opening rate 74.09/s
+Open gateway streams 5000, provider 5000
+Open gateway streams 5000, provider 5000
+Sent 20000 timed deltas in 20.94 seconds, 954.9/s
+Open gateway streams 5000, provider 5000
+k6 peak in flight 5000, HTTP failures 0, ordered updates 20000
+Budget admission calls 5000, mean 1.21 ms, over 15 ms 4
+Budget settlement calls 5000, mean 1.46 ms, over 15 ms 17
+Completed 5000 streams including usage and [DONE]
+k6 HTTP duration less hold in ms, p50 5.95, p95 12.98, p99 28.26
+k6 elapsed time less hold in ms, p50 6.44, p95 13.63, p99 29.35
+Verified 5800 persisted requests including warmup, Redis and PostgreSQL both 232000000 nanodollars
+[INFO] BUILD SUCCESS
+
+At held-open barrier: Java test process
+VmHWM:	 1453564 kB
+VmRSS:	 1453564 kB
+RssAnon:	  173952 kB
+Threads:	49
+Open file descriptors: 10198
+
+External profiler, 100 ms cgroup sampling from 8 s after servlet initialization through shutdown start
+approx interval sec 150.2 CPU core-seconds 75.53 throttled periods 18 throttled aggregate ms 863.4 longest JVM safepoint ms 13.292 total 23.207

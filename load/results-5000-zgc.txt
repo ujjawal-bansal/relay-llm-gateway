@@ -1,0 +1,19 @@
+Target 5000 streams, ramp up to 80/s
+Launched 1000, first delta received 1000
+Launched 2000, first delta received 2000
+Launched 3000, first delta received 3000
+Launched 4000, first delta received 4000
+Launched 5000, first delta received 5000
+Open client streams 5000, gateway 5000, provider 5000
+Open client streams 5000, gateway 5000, provider 5000
+Delivered 20000 timed deltas in 20.59 seconds, 971.2/s
+Open client streams 5000, gateway 5000, provider 5000
+Completed 5000 streams including usage and [DONE]
+First delta from request start in ms, p50 17.86, p95 33.32, p99 267.91
+Delta delivery during full concurrency in ms, p50 1.13, p95 3.26, p99 5.01
+Overhead for requests 1 to 1000 in ms, p50 30.10, p95 188.23, p99 727.98
+Overhead for requests 1001 to 2000 in ms, p50 25.09, p95 42.05, p99 54.91
+Overhead for requests 2001 to 3000 in ms, p50 21.96, p95 32.50, p99 64.64
+Overhead for requests 3001 to 4000 in ms, p50 21.33, p95 34.86, p99 77.68
+Overhead for requests 4001 to 5000 in ms, p50 20.66, p95 45.72, p99 111.49
+Duration minus provider hold in ms, p50 23.29, p95 48.16, p99 188.23

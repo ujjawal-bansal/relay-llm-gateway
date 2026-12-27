@@ -1,0 +1,1 @@
+[+-]?\d+(?:[.,]\d+)*|[$€£₹%]|\b(?:not|no|never|without|before|after|enable|disable|per|seconds?|minutes?|hours?|days?|weeks?|months?|years?|daily|hourly|weekly|monthly|annually|yearly)\b|n['’]t\b

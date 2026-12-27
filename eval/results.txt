@@ -1,0 +1,24 @@
+cache-pairs.tsv | Model all-minilm | 40 synthetic pairs | 384 dimensions
+guarded  cutoff  hits  wrong  hit_rate  wrong_per_hit  missed_reuse
+False     0.80    33     13     82.5%          39.4%             0
+False     0.85    31     11     77.5%          35.5%             0
+False     0.90    27      9     67.5%          33.3%             2
+False     0.92    25      8     62.5%          32.0%             3
+False     0.95    20      6     50.0%          30.0%             6
+False     0.97    14      3     35.0%          21.4%             9
+False     0.99     6      1     15.0%          16.7%            15
+True      0.80    21      3     52.5%          14.3%             2
+True      0.85    19      1     47.5%           5.3%             2
+True      0.90    17      1     42.5%           5.9%             4
+True      0.92    15      0     37.5%           0.0%             5
+True      0.95    14      0     35.0%           0.0%             6
+True      0.97    11      0     27.5%           0.0%             9
+True      0.99     5      0     12.5%           0.0%            15
+
+Incorrect reuse at 0.95 before guard
+0.9513   blocked   What does HTTP status 429 mean? | What does HTTP status 409 mean?
+0.9619   blocked   Can I view logs with administrator access? | Can I view logs without administrator access?
+0.9879   blocked   Can I cancel a subscription before renewal? | Can I cancel a subscription after renewal?
+0.9709   blocked   What features are available in the free plan? | What features are not available in the free plan?
+0.9509   blocked   Does the free tier include 100 requests per day? | Does the free tier include 100 requests per hour?
+0.9906   blocked   Should I accept the terms if I am a resident? | Should I accept the terms if I am not a resident?

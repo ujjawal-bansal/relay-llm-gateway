@@ -1,0 +1,28 @@
+Apache HttpClient 5.5.2 Classic for HTTP, experiment only
+Warmup completed 800 streams, excluded from measurement
+Target 5000 streams, ramp up to 80/s
+Opening batch 1, closing batch 1 at up to 100/s
+Client driver k6
+Observed opening rate 73.74/s
+Open gateway streams 5000, provider 5000
+Open gateway streams 5000, provider 5000
+Sent 20000 timed deltas in 20.98 seconds, 953.2/s
+Open gateway streams 5000, provider 5000
+k6 peak in flight 5000, HTTP failures 0, ordered updates 20000
+Budget admission calls 5000, mean 1.36 ms, over 15 ms 14
+Budget settlement calls 5000, mean 1.46 ms, over 15 ms 8
+Completed 5000 streams including usage and [DONE]
+k6 HTTP duration less hold in ms, p50 5.26, p95 11.88, p99 27.33
+k6 elapsed time less hold in ms, p50 5.81, p95 12.78, p99 30.39
+Verified 5800 persisted requests including warmup, Redis and PostgreSQL both 232000000 nanodollars
+[INFO] BUILD SUCCESS
+
+At held-open barrier: Java test process
+VmHWM:	 1466864 kB
+VmRSS:	 1466864 kB
+RssAnon:	  173952 kB
+Threads:	45
+Open file descriptors: 10204
+
+External profiler, 100 ms cgroup sampling from 8 s after servlet initialization through shutdown start
+approx interval sec 150.3 CPU core-seconds 72.82 throttled periods 23 throttled aggregate ms 1280.4 longest JVM safepoint ms 19.058 total 38.005

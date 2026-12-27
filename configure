@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+umask 077
+set -C
+if [ ! -e .env ]; then
+cat > .env <<EOF
+DB_PASSWORD=$(openssl rand -hex 24)
+RELAY_ADMIN_KEY=$(openssl rand -hex 32)
+RELAY_TEAMS='[{"name":"Engineering","key":"$(openssl rand -hex 32)","budget":100,"rpm":120}]'
+INR_PER_USD=85
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+GEMINI_API_KEY=
+# Set OLLAMA_URL=http://ollama:11434 when using --profile local
+OLLAMA_URL=
+EMBED_URL=
+EMBED_MODEL=nomic-embed-text
+UPSTREAM_TIMEOUT_MS=60000
+EOF
+fi
+# Preserve existing credentials when upgrading a workspace.
+for name in RELAY_JWT_SECRET RELAY_OPERATOR_KEY RELAY_VIEWER_KEY METRICS_KEY GRAFANA_PASSWORD; do
+    if ! grep -q "^$name=" .env; then
+        printf '%s=%s\n' "$name" "$(openssl rand -hex 32)" >> .env
+    fi
+done
+chmod 600 .env
+mkdir -p .secrets
+chmod 700 .secrets
+token=$(sed -n 's/^METRICS_KEY=//p' .env)
+if ! printf '%s' "$token" | grep -Eq '^[a-zA-Z0-9_-]{24,}$'; then
+    echo "Use an unquoted random alphanumeric METRICS_KEY of 24 or more characters." >&2
+    exit 1
+fi
+temporary=$(mktemp .secrets/metrics.XXXXXX)
+printf '%s' "$token" >| "$temporary"
+chmod 444 "$temporary"
+mv "$temporary" .secrets/metrics
+# Private umasks can make the public provisioning files unreadable to the
+# non-root Prometheus and Grafana users inside their containers. Keep the
+# credential directory private and adjust only the packaged bind mounts.
+if [ -d monitoring ]; then
+    chmod 755 monitoring/provisioning monitoring/provisioning/dashboards \
+        monitoring/provisioning/datasources monitoring/dashboards
+    chmod 644 monitoring/prometheus.yml monitoring/dashboards/relay.json \
+        monitoring/provisioning/dashboards/relay.yaml \
+        monitoring/provisioning/datasources/relay.yaml
+fi
+echo 'Local credentials ready. Configure provider settings in .env before starting.'

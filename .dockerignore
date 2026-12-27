@@ -1,0 +1,10 @@
+.git
+.env*
+**/.env*
+**/.secrets
+target
+console/node_modules
+console/dist
+*.log
+
+.secrets

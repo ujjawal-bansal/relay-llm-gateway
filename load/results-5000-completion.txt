@@ -1,0 +1,30 @@
+Warmup completed 800 streams, excluded from measurement
+Target 5000 streams, ramp up to 80/s
+Opening batch 1, closing batch 1 at up to 100/s
+Launched 1000, first delta received 1000
+Launched 2000, first delta received 2000
+Launched 3000, first delta received 3000
+Launched 4000, first delta received 4000
+Launched 5000, first delta received 5000
+Observed opening rate 76.85/s
+Open client streams 5000, gateway 5000, provider 5000
+Open client streams 5000, gateway 5000, provider 5000
+Delivered 20000 timed deltas in 20.64 seconds, 969.0/s
+Open client streams 5000, gateway 5000, provider 5000
+Budget admission calls 5000, mean 1.10 ms, over 15 ms 3
+Budget settlement calls 5000, mean 1.05 ms, over 15 ms 14
+Completed 5000 streams including usage and [DONE]
+First delta from request start in ms, p50 4.98, p95 9.33, p99 16.70
+Before provider in ms, p50 3.88, p95 7.83, p99 14.06
+After provider in ms, p50 1.56, p95 5.05, p99 10.60
+Final content delivery in ms, p50 0.55, p95 2.82, p99 5.60
+Final content to [DONE] in ms, p50 0.74, p95 3.60, p99 6.17
+HTTP end after [DONE] in ms, p50 0.03, p95 0.15, p99 0.58
+Delta delivery during full concurrency in ms, p50 1.00, p95 3.22, p99 5.09
+Overhead for requests 1 to 1000 in ms, p50 5.98, p95 10.86, p99 16.71
+Overhead for requests 1001 to 2000 in ms, p50 5.94, p95 11.30, p99 17.46
+Overhead for requests 2001 to 3000 in ms, p50 5.90, p95 11.77, p99 48.33
+Overhead for requests 3001 to 4000 in ms, p50 6.05, p95 11.59, p99 53.65
+Overhead for requests 4001 to 5000 in ms, p50 6.13, p95 11.79, p99 20.67
+Duration minus provider hold in ms, p50 6.01, p95 11.46, p99 29.98
+[INFO] BUILD SUCCESS

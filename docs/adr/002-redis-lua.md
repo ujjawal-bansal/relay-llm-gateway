@@ -1,0 +1,11 @@
+# 002 · Enforce budgets and rate limits in Redis
+
+**Accepted.** Use Lua scripts and an integer ledger in Redis. A local Bucket4j bucket would multiply a team's allowance by the number of instances. Bucket4j also supports distributed backends, but the gateway already needs a shared store for variable-sized reservations. Lua gives us a single serialized read, decision and update per operation without a client-side compare-and-swap retry loop.
+
+When caching is disabled, a single script consumes a rate token and reserves the first attempt's budget in one round trip. A rejected reservation still consumes a rate token. Cache lookups consume the token first and reserve a charge only on a miss or bypass. The combined script uses two keys on a single Redis server. Moving to Redis Cluster would require co-locating those keys in one hash slot per team.
+
+In live mode the gateway registers the three scripts at startup with `SCRIPT LOAD` and invokes them by ID with `EVALSHA`. This keeps the script bodies off the normal request path. When Redis explicitly returns `NOSCRIPT`, the operation has not run. The gateway may safely issue one `EVAL` with the original script and arguments to run the operation and repopulate the cache. A timeout leaves the outcome uncertain, so the gateway does not repeat the mutation. The integration test clears the script cache of its isolated Redis instance and checks the token bucket and exact team balance before and after reconciliation.
+
+Rate consumption uses Redis time, one token per request and a bucket that fills in one minute. Budget admission checks the existing charge plus a conservative hold in nanodollars. The key includes the UTC month at admission. A fallback gets a separate hold. Reconciliation applies the difference to the original key. A failed rate or budget check never calls the generation provider.
+
+This favors limiting exposure over maximizing utilization. A crash, a lost stream or missing usage may leave the full reservation charged. Reconcile against provider billing before manual adjustments. Configure durable Redis, no eviction, time synchronization across hosts and alarms for rejected writes. Losing the ledger loses enforcement history. A monthly policy is only as accurate as the configured price table and the assumed upper bound on token usage.

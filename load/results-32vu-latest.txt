@@ -1,0 +1,40 @@
+Measured run
+
+
+  █ THRESHOLDS
+
+    checks
+    ✓ 'rate==1' rate=100.00%
+
+    http_req_failed
+    ✓ 'rate==0' rate=0.00%
+
+
+  █ TOTAL RESULTS
+
+    checks_total.......: 3744    91.499351/s
+    checks_succeeded...: 100.00% 3744 out of 3744
+    checks_failed......: 0.00%   0 out of 3744
+
+    ✓ HTTP 200
+    ✓ all deltas, usage and terminal frame
+    ✓ provider timing returned
+
+    CUSTOM
+    stream_overhead................: avg=22.51ms med=12.83ms p(95)=74.74ms p(99)=162.77ms max=254.07ms
+
+    HTTP
+    http_req_duration..............: avg=1.04s   med=1.02s   p(95)=1.13s   p(99)=1.19s    max=1.28s
+      { expected_response:true }...: avg=1.04s   med=1.02s   p(95)=1.13s   p(99)=1.19s    max=1.28s
+    http_req_failed................: 0.00%  0 out of 1248
+    http_reqs......................: 1248   30.499784/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.04s   med=1.02s   p(95)=1.14s   p(99)=1.2s     max=1.28s
+    iterations.....................: 1248   30.499784/s
+    vus............................: 32     min=32        max=32
+    vus_max........................: 32     min=32        max=32
+
+    NETWORK
+    data_received..................: 8.8 MB 215 kB/s
+    data_sent......................: 442 kB 11 kB/s

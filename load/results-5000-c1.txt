@@ -1,0 +1,10 @@
+Target 5000 streams, ramp up to 80/s
+Launched 1000, first delta received 1000
+Launched 2000, first delta received 2000
+Launched 3000, first delta received 3000
+Launched 4000, first delta received 4000
+Launched 5000, first delta received 5000
+Open client streams 5000, gateway 5000, provider 5000
+Open client streams 5000, gateway 5000, provider 5000
+Completed 5000 streams including usage and [DONE]
+Duration minus provider hold in ms, p50 21.54, p95 86.24, p99 396.09

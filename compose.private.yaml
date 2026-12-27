@@ -1,0 +1,23 @@
+# Local inference only. The regular Compose deployment can still enable paid routes.
+services:
+  gateway:
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      EMBED_URL: http://ollama:11434
+      EMBED_MODEL: all-minilm
+      RELAY_MODELS: '[{"id":"smollm2:135m-instruct-q4_K_M","provider":"Ollama","input":0,"output":0}]'
+      FALLBACK_PROVIDERS: Ollama
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      GEMINI_API_KEY: ""
+  ollama:
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+  db:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  kafka:
+    restart: unless-stopped

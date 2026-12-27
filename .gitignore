@@ -1,0 +1,11 @@
+target/
+console/node_modules/
+console/dist/
+.env
+*.log
+.idea/
+.DS_Store
+
+.secrets/
+.env*
+__pycache__/

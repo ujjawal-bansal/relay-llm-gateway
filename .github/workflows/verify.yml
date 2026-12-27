@@ -1,0 +1,80 @@
+name: Verify Relay
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - name: Build console
+        working-directory: console
+        run: npm ci && npm run build
+      - name: Verify infrastructure and application
+        run: |
+          docker info
+          ./configure
+          docker compose config --quiet
+          python3 self-host validate
+          RELAY_DOMAIN=api.example.com docker compose -f compose.yaml -f compose.https.yaml -f compose.monitoring.yaml config --quiet
+          python3 -m unittest scripts.test_smoke
+          mvn -B -ntp clean verify
+      - name: Smoke test the standard Compose build
+        run: |
+          docker compose up -d --build --wait --wait-timeout 150
+          curl --fail --silent --show-error http://127.0.0.1:3000/healthz
+      - name: Stop local test services
+        if: always()
+        run: if test -f .env; then docker compose down; fi
+      - name: Package the verified release
+        run: |
+          python3 scripts/package.py
+          cd target/release
+          sha256sum -c relay-SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay
+          path: target/release/
+          if-no-files-found: error
+
+  private-deployment:
+    if: github.event_name == 'workflow_dispatch'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: relay
+      - name: Check and extract the self-hosted release
+        run: |
+          sha256sum -c relay-SHA256SUMS.txt
+          umask 077
+          unzip -q relay-self-hosted.zip
+          test ! -e relay/.env
+          cmp relay.jar relay/target/relay-1.0.0.jar
+      - name: Verify real Ollama, monitoring and restart persistence
+        working-directory: relay
+        run: |
+          set -eu
+          umask 077
+          python3 self-host up
+          python3 scripts/check_private_release.py --record "$RUNNER_TEMP/startup.json"
+          python3 self-host down
+          python3 self-host up
+          python3 scripts/check_private_release.py --compare "$RUNNER_TEMP/startup.json"
+      - name: Stop the private stack
+        if: always()
+        run: |
+          if test -f relay/.env; then python3 relay/self-host down; fi

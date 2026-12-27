@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Start and verify the private, Ollama-only distribution of Relay."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parent
+COMPOSE = [
+    "docker", "compose", "-p", "relay-private", "--profile", "local",
+    "-f", "compose.yaml", "-f", "compose.monitoring.yaml", "-f", "compose.private.yaml",
+]
+
+
+def compose(*args, **opts):
+    return subprocess.run([*COMPOSE, *args], check=True, **opts)
+
+
+def private_config():
+    # Keep interpolated credentials in memory and out of terminal output.
+    raw = compose("config", "--format", "json", stdout=subprocess.PIPE)
+    services = json.loads(raw.stdout)["services"]
+    for name, service in services.items():
+        for port in service.get("ports", []):
+            if port.get("host_ip") != "127.0.0.1" or name not in {"gateway", "grafana", "prometheus"}:
+                sys.exit("Unexpected published port. Review the private Compose configuration.")
+    env = services["gateway"]["environment"]
+    models = json.loads(env["RELAY_MODELS"])
+    if (env["RELAY_MODE"] != "live" or len(models) != 1 or models[0]["provider"] != "Ollama"
+            or any(env[k] != "http://ollama:11434" for k in ("OLLAMA_URL", "EMBED_URL"))):
+        sys.exit("Expected one local Ollama route and local embeddings.")
+    return services
+
+
+def ensure_models(env):
+    # The daemon listens on every container interface. The CLI should contact
+    # it over loopback even on hosts with an HTTP proxy configured for Docker.
+    command = ["exec", "-T", "-e", "OLLAMA_HOST=127.0.0.1:11434", "ollama", "ollama"]
+
+    def ollama(*args):
+        return subprocess.run(
+            [*COMPOSE, *command, *args],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        ).returncode == 0
+
+    for _ in range(60):
+        if ollama("list"):
+            break
+        time.sleep(1)
+    else:
+        sys.exit("Ollama failed to start. Check the ollama container logs.")
+    for model in (json.loads(env["RELAY_MODELS"])[0]["id"], env["EMBED_MODEL"]):
+        if not ollama("show", model):
+            compose(*command, "pull", model)
+
+
+def verify(services):
+    env = services["gateway"]["environment"]
+    model = json.loads(env["RELAY_MODELS"])[0]["id"]
+    team_key = json.loads(env["RELAY_TEAMS"])[0]["key"]
+    port = services["gateway"]["ports"][0]["published"]
+    grafana = services["grafana"]["ports"][0]["published"]
+    url = f"http://127.0.0.1:{port}"
+    # A cached reply can survive a broken generation route. Require fresh
+    # provider usage before checking whether two cacheable replies agree.
+    probe = [sys.executable, "scripts/smoke.py", "--url", url, "--model", model]
+    local = {**os.environ, "RELAY_KEY": team_key, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+    for check in ("--require-live", "--cache"):
+        subprocess.run([*probe, check], env=local, check=True)
+    print(f"Relay verified at {url}. Grafana is configured at http://127.0.0.1:{grafana}.")
+    print("Use RELAY_ADMIN_KEY from the private .env file to sign in to Relay.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", nargs="?", default="up",
+                        choices=["up", "validate", "check", "status", "down"])
+    action = parser.parse_args().action
+    os.chdir(ROOT)
+    if (ROOT / "target/relay-1.0.0.jar").is_file():
+        os.environ["RELAY_DOCKERFILE"] = "Dockerfile.runtime"
+    if action in {"up", "validate"}:
+        subprocess.run(["sh", "./configure"], check=True, stdout=subprocess.DEVNULL)
+    elif not (ROOT / ".env").exists():
+        sys.exit("Run ./self-host up first in your deployment directory.")
+    if action == "down":
+        compose("down", "--timeout", "30")
+        return
+    if action == "status":
+        compose("ps", "--all")
+        return
+    services = private_config()
+    if action == "validate":
+        print("Validated the private Compose configuration and loopback bindings.")
+        return
+    if action == "up":
+        compose("up", "-d", "--build", "--wait", "--wait-timeout", "240")
+        ensure_models(services["gateway"]["environment"])
+    verify(services)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except FileNotFoundError as error:
+        sys.exit(f"Required executable or file missing: {error.filename}")
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)

@@ -1,0 +1,17 @@
+Warmup completed 800 streams, excluded from measurement
+Target 5000 streams, ramp up to 80/s
+Opening batch 1, closing batch 1 at up to 100/s
+Client driver k6
+Observed opening rate 73.27/s
+Open gateway streams 5000, provider 5000
+Open gateway streams 5000, provider 5000
+Sent 20000 timed deltas in 21.46 seconds, 931.9/s
+Open gateway streams 5000, provider 5000
+k6 peak in flight 5000, HTTP failures 0, ordered updates 20000
+Budget admission calls 5000, mean 1.37 ms, over 15 ms 16
+Budget settlement calls 5000, mean 1.41 ms, over 15 ms 9
+Completed 5000 streams including usage and [DONE]
+k6 HTTP duration less hold in ms, p50 6.06, p95 15.24, p99 39.88
+k6 elapsed time less hold in ms, p50 6.65, p95 17.04, p99 43.51
+Verified 5800 persisted requests including warmup, Redis and PostgreSQL both 232000000 nanodollars
+[INFO] BUILD SUCCESS

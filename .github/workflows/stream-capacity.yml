@@ -1,0 +1,87 @@
+name: Measure 5000 concurrent streams
+on:
+  workflow_dispatch:
+    inputs:
+      driver:
+        description: HTTP client
+        required: true
+        type: choice
+        options:
+          - node
+          - k6
+      workload:
+        description: Connection schedule
+        required: true
+        type: choice
+        options:
+          - cold-bursts
+          - warm-even
+      enforce_target:
+        description: Fail if whole-request p99 overhead reaches 15 ms
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  capacity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install k6
+        if: inputs.driver == 'k6'
+        uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: '1.2.3'
+      - name: Run the local provider and measure the gateway
+        shell: bash
+        env:
+          CAPACITY_DRIVER: ${{ inputs.driver }}
+          STREAMS: '5000'
+          PULSE_ROUNDS: '4'
+          SCHEDULE: ${{ inputs.workload }}
+          ENFORCE: ${{ inputs.enforce_target }}
+        run: |
+          set -euo pipefail
+          docker info >/dev/null
+          if [[ "$(ulimit -Sn)" != unlimited ]] && (( $(ulimit -Sn) < 16384 )); then
+            ulimit -Sn 16384
+          fi
+          if [[ "$SCHEDULE" == warm-even ]]; then
+            export WARMUP_STREAMS=800 OPEN_BATCH=1 CLOSE_BATCH=1
+          fi
+          if [[ "$ENFORCE" == true ]]; then export P99_MS=15; fi
+          {
+            echo "Revision $GITHUB_SHA"
+            if [[ "$CAPACITY_DRIVER" == k6 ]]; then k6 version; fi
+            echo "Schedule $SCHEDULE, enforce 15 ms $ENFORCE"
+            echo "Visible CPUs $(nproc), $(grep MemTotal /proc/meminfo)"
+            if test -r /sys/fs/cgroup/cpu.max; then echo "CPU quota $(cat /sys/fs/cgroup/cpu.max)"; fi
+            if test -r /sys/fs/cgroup/memory.max; then echo "Memory limit $(cat /sys/fs/cgroup/memory.max)"; fi
+            echo "$(java --version | head -n1), Node $(node --version)"
+          } > capacity.txt
+          mvn -B -ntp -Dtest=CapacityIT -DargLine="-Xmx2500m -XX:TieredStopAtLevel=1 -XX:+UseZGC" test 2>&1 |
+            tee /dev/stderr |
+            awk '/^(Warmup completed|Target |Opening batch|Observed opening|Launched |Client driver |CPU group |Test JVM |Open client |Open gateway |Sent |k6 |Delivered |Budget |Completed |Verified |First delta |Before provider |Client connect|After provider |Final content |HTTP end |Delta delivery |Overhead for |Duration minus |Request overhead p99|\[INFO\] BUILD )/' >> capacity.txt
+      - name: Record the measurement even on a threshold failure
+        if: always()
+        run: |
+          if test -f capacity.txt; then
+            echo '### Stream capacity' >> "$GITHUB_STEP_SUMMARY"
+            sed 's/^/    /' capacity.txt >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capacity-${{ inputs.driver }}-${{ inputs.workload }}
+          path: capacity.txt
+          if-no-files-found: warn

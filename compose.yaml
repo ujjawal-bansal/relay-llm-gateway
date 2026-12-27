@@ -1,0 +1,91 @@
+name: relay
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: ${RELAY_DOCKERFILE:-Dockerfile}
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD-SHELL","wget -Y off -q --spider http://127.0.0.1:3000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    ports: ["127.0.0.1:${RELAY_PORT:-3000}:3000"]
+    env_file: .env
+    environment:
+      RELAY_MODE: live
+      GRAFANA_PASSWORD: ""
+      DATABASE_URL: jdbc:postgresql://db:5432/relay
+      DB_USER: relay
+      REDIS_URL: redis://redis:6379
+      KAFKA_SERVERS: kafka:9092
+      PORT: 3000
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    restart: unless-stopped
+  db:
+    image: ${PGVECTOR_IMAGE:-pgvector/pgvector:pg17}
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run ./configure first}
+      POSTGRES_DB: relay
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "relay", "-h", "localhost"]
+      interval: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--appendonly","yes","--appendfsync","always","--maxmemory-policy","noeviction"]
+    volumes: [ledger:/data]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      retries: 20
+  init-events:
+    image: redis:7-alpine
+    user: "0:0"
+    entrypoint: ["chown", "1000:1000", "/events"]
+    volumes: [events:/events]
+  kafka:
+    depends_on:
+      init-events: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9092"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    image: ${KAFKA_IMAGE:-apache/kafka:3.9.1}
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_MESSAGE_MAX_BYTES: 4194304
+      KAFKA_LOG_RETENTION_HOURS: 24
+    volumes: [events:/var/lib/kafka/data]
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [local]
+    volumes: [models:/root/.ollama]
+volumes:
+  pgdata:
+  ledger:
+  events:
+  models:

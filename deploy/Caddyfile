@@ -1,0 +1,16 @@
+{$RELAY_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	# Leave all management endpoints on the private network.
+	@api path /v1/models /v1/chat/completions /v1/ratings
+	handle @api {
+		request_body {
+			max_size 256000
+		}
+		reverse_proxy gateway:3000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond 404
+	}
+}

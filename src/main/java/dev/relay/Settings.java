@@ -1,0 +1,108 @@
+package dev.relay;
+
+import java.util.*;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+class Settings {
+  static final JsonMapper JSON = JsonMapper.builder().build();
+  final Environment env;
+  final boolean demo;
+  final String admin;
+  final List<Model> models;
+  final List<Team> teams;
+  final double fx;
+  static final String DEFAULT_MODELS =
+      """
+      [{"id":"gpt-4o","provider":"OpenAI","input":2.5,"output":10},
+       {"id":"claude-sonnet-4-6","provider":"Anthropic","input":3,"output":15},
+       {"id":"gemini-2.5-flash","provider":"Gemini","input":0.3,"output":2.5},
+       {"id":"llama3.2","provider":"Ollama","input":0,"output":0},
+       {"id":"gpt-4o-mini","provider":"OpenAI","input":0.15,"output":0.6}]
+      """;
+
+  Settings(Environment env) {
+    this.env = env;
+    String mode = get("RELAY_MODE", "demo");
+    if (!Set.of("demo", "live").contains(mode))
+      throw new IllegalArgumentException("Invalid RELAY_MODE");
+    demo = mode.equals("demo");
+    fx = Double.parseDouble(get("INR_PER_USD", "85"));
+    admin = demo ? "" : get("RELAY_ADMIN_KEY", "");
+    models =
+        List.of(
+            JSON.readValue(
+                demo ? DEFAULT_MODELS : get("RELAY_MODELS", DEFAULT_MODELS), Model[].class));
+    teams =
+        demo
+            ? List.of(
+                new Team("Engineering", "demo", 1000, 600),
+                new Team("Product", "demo-product", 500, 120),
+                new Team("Support", "demo-support", 400, 240),
+                new Team("Marketing", "demo-marketing", 250, 60))
+            : List.of(JSON.readValue(get("RELAY_TEAMS", "[]"), Team[].class));
+    if (teams.isEmpty() || (!demo && admin.length() < 24) || !(fx > 0) || !Double.isFinite(fx))
+      throw new IllegalStateException(
+          "Configure RELAY_TEAMS, RELAY_ADMIN_KEY (24+ characters) and INR_PER_USD");
+    Set<String> keys = new HashSet<>(List.of(admin));
+    Set<String> names = new HashSet<>();
+    for (Team t : teams) {
+      if (!t.name().matches("[a-zA-Z0-9 _-]{1,40}")
+          || !names.add(t.name())
+          || !keys.add(t.key())
+          || (!demo && t.key().length() < 24)
+          || !(t.budget() > 0 && t.budget() <= 5_000_000)
+          || t.rpm() < 1) throw new IllegalStateException("Invalid team config or duplicate key");
+    }
+    names.clear();
+    for (Model m : models) {
+      if (!m.id().matches("[a-zA-Z0-9._:-]{1,100}")
+          || !names.add(m.id())
+          || !Set.of("OpenAI", "Anthropic", "Gemini", "Ollama").contains(m.provider())
+          || !(m.input() >= 0 && m.output() >= 0 && m.input() < 10000 && m.output() < 10000))
+        throw new IllegalStateException("Invalid model configuration");
+    }
+  }
+
+  String get(String key, String fallback) {
+    String value = env.getProperty(key);
+    return value == null || value.isBlank() ? fallback : value;
+  }
+
+  String url(String provider) {
+    String fallback =
+        switch (provider) {
+          case "OpenAI" -> "https://api.openai.com";
+          case "Anthropic" -> "https://api.anthropic.com";
+          case "Gemini" -> "https://generativelanguage.googleapis.com";
+          default -> "";
+        };
+    return get(provider.toUpperCase(Locale.ROOT) + "_URL", fallback).replaceAll("/+$", "");
+  }
+
+  String key(String provider) {
+    return get(provider.toUpperCase(Locale.ROOT) + "_API_KEY", "");
+  }
+
+  boolean enabled(Model m) {
+    return demo
+        || (!url(m.provider()).isEmpty()
+            && (m.provider().equals("Ollama") || !key(m.provider()).isEmpty()));
+  }
+
+  Model model(String id) {
+    return models.stream()
+        .filter(m -> m.id().equals(id))
+        .findFirst()
+        .orElseThrow(() -> new Failure(400, "Unknown model"));
+  }
+
+  Team team(String name) {
+    return teams.stream()
+        .filter(t -> t.name().equals(name))
+        .findFirst()
+        .orElseThrow(() -> new Failure(400, "Unknown team"));
+  }
+}
