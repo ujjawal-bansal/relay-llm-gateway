@@ -11,7 +11,7 @@ JAR = ROOT / "target/relay-1.0.0.jar"
 
 # Explicit release inputs also work in a source checkout without a .git directory.
 INPUTS = """
-    .dockerignore .gitignore .github/workflows/verify.yml .github/workflows/stream-capacity.yml
+    .dockerignore .gitignore .github/workflows/verify.yml .github/workflows/stream-capacity.yml .github/workflows/providers.yml
     Dockerfile Dockerfile.runtime Dockerfile.runtime.dockerignore
     README.md configure self-host pom.xml
     compose.yaml compose.https.yaml compose.monitoring.yaml compose.private.yaml

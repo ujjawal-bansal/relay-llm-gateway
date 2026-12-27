@@ -101,6 +101,8 @@ Use `llama3.2` as the chat model for local generation. To ensure requests stay l
 
 ### Verify each route
 
+For a credentialed CI check, use [Check live providers](.github/workflows/providers.yml) from **Actions → Run workflow** on `main`. Store `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and/or `GEMINI_API_KEY` as GitHub Actions repository secrets. Choose one provider, OpenAI and Anthropic together, or all available providers. Only a manual run of this workflow sends commercial requests. It uses one synthetic question per configured route, no fallback or cache, and a fresh team with a USD 0.05 gateway budget per run. The summary reports token counts and catalog cost, omitting generated text. Use provider billing controls for account-wide limits. Rerunning the workflow can incur new charges.
+
 Export a team key as `RELAY_KEY` in a private shell. The [smoke test](scripts/smoke.py) disables fallback, checks the actual model, parses SSE and requires content, token usage and a terminal frame. With `--cache` it repeats the call and requires an identical cached answer. Use configured model IDs only. Calling commercial models may incur charges.
 
 ```sh
@@ -249,7 +251,7 @@ For hot reload, start the gateway with `PORT=3100` and run `npm run dev` in `con
 
 `mvn test` runs unit tests and Docker-backed integration checks. Testcontainers starts pgvector, Redis and a native Kafka broker. The provider and embedding endpoints are local HTTP fixtures. No paid key is required. Docker-backed tests are skipped if Docker is unavailable. Use `mvn -Dtest=CoreTest,TransportTest test` for the tests that run without Docker.
 
-The verification run passed **12 Java unit and transport tests, 16 Docker-backed tests and 10 Python verification tests** with zero skips. Coverage includes HTTP completion while analytics is blocked, eventual log persistence, live route verification, early token delivery, long Unicode frames, terminal frame ordering, chunked input limits, fallback, native provider translation, Redis admission, script cache recovery without duplicate charges, redaction, cache reuse, access control and monitoring.
+The verification run passed **12 Java unit and transport tests, 16 Docker-backed tests and 11 Python verification tests** with zero skips. Coverage includes HTTP completion while analytics is blocked, eventual log persistence, live route verification, early token delivery, long Unicode frames, terminal frame ordering, chunked input limits, fallback, native provider translation, Redis admission, script cache recovery without duplicate charges, redaction, cache reuse, access control and monitoring.
 
 The [transport tests](src/test/java/dev/relay/TransportTest.java) exercise an upstream stall after the first token, a provider that holds its socket open after `[DONE]`, and a redirect that must never replay a request. The HTTPS test uses the JDK's `keytool` to generate a temporary one-day certificate. It first verifies rejection of the untrusted server and then streams successfully with the test trust store. The test restores the JVM's default TLS context. No external API key is involved.
 

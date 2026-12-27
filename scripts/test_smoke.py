@@ -42,8 +42,9 @@ class LiveCheck(unittest.TestCase):
     def check(self, *extra):
         argv = ["smoke.py", "--require-live", "--model", "example", *extra]
         with patch.object(sys, "argv", argv), patch.dict(os.environ, RELAY_KEY="example-key"):
-            with redirect_stdout(io.StringIO()):
+            with redirect_stdout(io.StringIO()) as output:
                 smoke.main()
+            return output.getvalue()
 
     def test_stops_before_sending_prompt_in_demo(self):
         self.open.side_effect = [catalog("demo")]
@@ -66,6 +67,14 @@ class LiveCheck(unittest.TestCase):
         self.open.side_effect = [catalog(), completion(cache="hit")]
         with self.assertRaisesRegex(SystemExit, "uncached"):
             self.check()
+
+    def test_ci_summary_omits_response_and_sends_bounded_request(self):
+        self.open.side_effect = [catalog(), completion()]
+        summary = self.check("--summary-only", "--max-tokens", "512")
+        self.assertNotIn("Paris", summary)
+        self.assertIn("12 tokens", summary)
+        self.assertEqual(512, json.loads(self.open.call_args.args[0].data)["max_tokens"])
+        self.assertEqual(2, self.open.call_count)
 
     def test_disables_fallback_and_cache(self):
         self.open.side_effect = [catalog(), completion()]

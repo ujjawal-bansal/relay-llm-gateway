@@ -19,6 +19,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://127.0.0.1:3000")
     parser.add_argument("--model", required=True, action="append")
+    parser.add_argument("--summary-only", action="store_true", help="Omit the response text")
+    parser.add_argument("--max-tokens", type=int, choices=(48, 512), default=48,
+                        help="Output limit for the synthetic request, including reasoning tokens")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--cache", action="store_true", help="Repeat and verify the cached response")
     mode.add_argument("--require-live", action="store_true",
@@ -52,14 +55,14 @@ def main():
         data = json.dumps({
             "model": model, "stream": True, "stream_options": {"include_usage": True},
             "messages": [{"role": "user", "content": "What is the capital of France? One word."}],
-            "temperature": 0, "max_tokens": 48,
+            "temperature": 0, "max_tokens": args.max_tokens,
         }).encode()
         req = urllib.request.Request(base + "chat/completions", data, {
             **auth, "Content-Type": "application/json", "X-Relay-Fallback": "false",
             "X-Relay-Cache": str(args.cache).lower(),
         })
         output = []
-        usage = None
+        usage = cost = None
         done = False
         with opener.open(req, timeout=90) as response:
             cache = response.headers["X-Relay-Cache"]
@@ -84,12 +87,18 @@ def main():
                         if delta:
                             output.append(delta)
                     if frame.get("usage"):
-                        usage = frame["usage"]["total_tokens"]
+                        usage = int(frame["usage"]["total_tokens"])
+                        cost = frame.get("relay", {}).get("cost_usd")
                         if args.require_live and frame.get("relay", {}).get("estimated") is not False:
                             sys.exit(f"{model} did not return provider-reported usage")
         if not done or not output or not usage:
             sys.exit(f"{model} is missing content, usage, or the terminal frame")
-        print(f"{model}  {mode}  {len(output)} deltas  {usage} tokens  cache={cache}  {''.join(output)[:120]!r}")
+        summary = f"{model}  {mode}  {len(output)} deltas  {usage} tokens  cache={cache}"
+        if cost is not None:
+            summary += f"  catalog cost USD {float(cost):.9f}"
+        if not args.summary_only:
+            summary += f"  {''.join(output)[:120]!r}"
+        print(summary)
         return cache, "".join(output)
 
     for name in args.model:

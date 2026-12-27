@@ -1,0 +1,93 @@
+name: Check live providers
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Send one short, potentially billable request per selected provider
+        type: choice
+        required: true
+        options:
+          - available
+          - OpenAI
+          - Anthropic
+          - Gemini
+          - OpenAI+Anthropic
+permissions:
+  contents: read
+concurrency: relay-provider-check
+jobs:
+  live:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build an isolated gateway before supplying credentials
+        run: |
+          set -euo pipefail
+          ./configure
+          sed -i 's/"budget":100,"rpm":120/"budget":0.05,"rpm":3/' .env
+          grep -q '"budget":0.05,"rpm":3' .env
+          docker compose build gateway
+          docker compose up -d --wait --wait-timeout 150 db redis kafka
+      - name: Start the gateway with the selected repository secrets
+        env:
+          SELECTION: ${{ inputs.provider }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          set -euo pipefail
+          models="$RUNNER_TEMP/models"
+          : > "$models"
+          for provider in OpenAI Anthropic Gemini; do
+            name="${provider^^}_API_KEY"
+            if [[ "$SELECTION" != available && "+$SELECTION+" != *"+$provider+"* ]]; then
+              unset "$name"
+              continue
+            fi
+            if [[ -z "${!name:-}" ]]; then
+              echo "::warning::$provider skipped because its repository secret is missing."
+              echo "- $provider skipped (missing credential)" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            case "$provider" in
+              OpenAI) echo gpt-4o-mini ;;
+              Anthropic) echo claude-sonnet-4-6 ;;
+              Gemini) echo gemini-2.5-flash ;;
+            esac >> "$models"
+          done
+          if [[ ! -s "$models" ]]; then
+            echo "::error::No selected credentials available. No requests sent."
+            exit 1
+          fi
+          docker compose -f compose.yaml -f - up --no-build --no-deps -d --wait --wait-timeout 120 gateway <<'COMPOSE'
+          services:
+            gateway:
+              environment:
+                OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+                ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+                GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+                FALLBACK_PROVIDERS: disabled
+          COMPOSE
+      - name: Verify uncached SSE and provider usage without retries
+        run: |
+          set -euo pipefail
+          RELAY_KEY=$(sed -n 's/^RELAY_TEAMS=.*"key":"\([a-f0-9]*\)".*/\1/p' .env)
+          test -n "$RELAY_KEY"
+          export RELAY_KEY
+          failed=0
+          while read -r model; do
+            limit=48
+            if [[ "$model" == gemini-* ]]; then limit=512; fi
+            if ! python3 scripts/smoke.py --require-live --summary-only --max-tokens "$limit" --model "$model" | tee -a "$GITHUB_STEP_SUMMARY"; then
+              echo "- $model failed" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
+          done < "$RUNNER_TEMP/models"
+          exit "$failed"
+      - name: Remove temporary containers and volumes
+        if: always()
+        run: if test -f .env; then docker compose down -v; fi
