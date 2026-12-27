@@ -1,0 +1,23 @@
+https://github.com/ujjawal-bansal/relay-llm-gateway/actions/runs/52085128643
+Revision 83098caae302555512bf6c66ddbbc67002957668
+Java 25, k6 1.2.3, warm-even schedule
+Image: ubuntu-26.04
+Warmup completed 800 streams, excluded from measurement
+Target 5000 streams, ramp up to 80/s
+Opening batch 1, closing batch 1 at up to 100/s
+Client driver k6
+Observed opening rate 76.27/s
+Open gateway streams 5000, provider 5000
+Test JVM at barrier, RSS 1461216 KiB, allowed CPUs 0-3
+Open gateway streams 5000, provider 5000
+Sent 20000 timed deltas in 20.38 seconds, 981.3/s
+Open gateway streams 5000, provider 5000
+k6 peak in flight 5000, HTTP failures 0, ordered updates 20000
+CPU group during measurement, core-seconds 44.93, throttled periods 0, aggregate throttled ms 0.0
+Budget admission calls 5000, mean 0.39 ms, over 15 ms 0
+Budget settlement calls 5000, mean 0.30 ms, over 15 ms 0
+Completed 5000 streams including usage and [DONE]
+k6 HTTP duration less hold in ms, p50 2.43, p95 3.18, p99 4.25
+k6 elapsed time less hold in ms, p50 2.89, p95 3.84, p99 4.88
+Verified 5800 persisted requests including warmup, Redis and PostgreSQL both 232000000 nanodollars
+[INFO] BUILD SUCCESS

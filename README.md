@@ -4,6 +4,8 @@ One OpenAI-compatible text chat endpoint for OpenAI, Anthropic, Gemini and Ollam
 
 Built with Java 25 virtual threads, Spring Boot 4 MVC, PostgreSQL with pgvector, Redis, Kafka and React with TypeScript. [Benchmark results](#benchmark) cover 5,000 open SSE connections and a separate sustained k6 workload. [Self-hosting instructions](docs/deployment.md) cover a private console, monitoring and an optional public HTTPS endpoint.
 
+[5,000 simultaneous streams at 3.84 ms p99 overhead](#benchmark) on a warmed four-vCPU GitHub runner with a local provider fixture. [Build and self-hosted deployment checks](https://github.com/ujjawal-bansal/relay-llm-gateway/actions/runs/52085878606) include a restart with persisted logs, cache reuse and monitoring.
+
 ![Relay dashboard with sample traffic](docs/overview.png)
 
 ## Private self-hosting with Ollama
@@ -115,7 +117,9 @@ Use `--require-live` to check authenticated gateway mode and every requested mod
 
 The latest live JAR check passed with a cache bypass, a miss and a hit against local Ollama. PostgreSQL persisted all three completions. The original Compose check used `smollm2:135m-instruct-q4_K_M` and `all-minilm` on CPU. A short question returned seven content deltas and 48 total tokens. The PostgreSQL log showed 10,128 ms on the miss and 504 ms when the repeat returned the same answer from pgvector. These are two observations on a shared machine. OpenAI, Anthropic and Gemini also have HTTP fixture coverage. The default Gemini route uses [Google’s recommended replacement for 2.5 Flash](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2.5-flash-models) with [standard text pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite).
 
-For the same small CPU model, set these three values in `.env`. This example replaces the model catalog with one local route. It records zero provider fees and excludes the hardware cost.
+The [live Gemini run](https://github.com/ujjawal-bansal/relay-llm-gateway/actions/runs/52085875379) returned an uncached SSE completion from `gemini-3.5-flash-lite` with 12 provider-reported tokens, a terminal marker and a catalog cost of USD 0.0000058. Catalog costs can differ from invoices, including where a provider applies free-tier credits.
+
+For the small Ollama CPU model, set these three values in `.env`. This example replaces the model catalog with one local route. It records zero provider fees and excludes the hardware cost.
 
 ```dotenv
 OLLAMA_URL=http://ollama:11434
@@ -252,15 +256,15 @@ For hot reload, start the gateway with `PORT=3100` and run `npm run dev` in `con
 
 `mvn test` runs unit tests and Docker-backed integration checks. Testcontainers starts pgvector, Redis and a native Kafka broker. The provider and embedding endpoints are local HTTP fixtures. No paid key is required. Docker-backed tests are skipped if Docker is unavailable. Use `mvn -Dtest=CoreTest,TransportTest test` for the tests that run without Docker.
 
-The verification run passed **12 Java unit and transport tests, 16 Docker-backed tests and 11 Python verification tests** with zero skips. Coverage includes HTTP completion while analytics is blocked, eventual log persistence, live route verification, early token delivery, long Unicode frames, terminal frame ordering, chunked input limits, fallback, native provider translation, Redis admission, script cache recovery without duplicate charges, redaction, cache reuse, access control and monitoring.
+The [verification run](https://github.com/ujjawal-bansal/relay-llm-gateway/actions/runs/52085878606) passed **12 Java unit and transport tests, 16 Docker-backed tests and 11 Python verification tests** with zero skips. Coverage includes HTTP completion while analytics is blocked, eventual log persistence, live route verification, early token delivery, long Unicode frames, terminal frame ordering, chunked input limits, fallback, native provider translation, Redis admission, script cache recovery without duplicate charges, redaction, cache reuse, access control and monitoring.
 
 The [transport tests](src/test/java/dev/relay/TransportTest.java) exercise an upstream stall after the first token, a provider that holds its socket open after `[DONE]`, and a redirect that must never replay a request. The HTTPS test uses the JDK's `keytool` to generate a temporary one-day certificate. It first verifies rejection of the untrusted server and then streams successfully with the test trust store. The test restores the JVM's default TLS context. No external API key is involved.
 
 The multi-stage Docker build compiles the UI and gateway in separate Alpine 3.23 stages. It uses Node 24, Maven 3.9, JDK 25 and BuildKit package caches. The runtime image contains the executable JAR on a Java 25 JRE. In the Cloud environment, temporary build secrets supplied the proxy configuration and certificate trust stores for dependency downloads.
 
-The separate live Compose check exercised real Ollama, pgvector, Redis, Kafka, Prometheus and Grafana. It covered login, role-specific controls and logout in Chromium, and verified that a recorded request and vector cache entry survived a restart. To fit a small Docker filesystem, this check used `Dockerfile.runtime`, a flattened pgvector image, native Kafka and bind-mounted Ollama, Prometheus and Grafana binaries. The full upstream image set still needs a separate run. The [manual release job](docs/deployment.md#verify-the-release-on-a-clean-machine) tests the packaged ZIP on a fresh runner, including real Ollama, monitoring and persistence across two starts. The combined HTTPS and monitoring configuration passed Compose validation, and Caddy validated its configuration locally.
+The [clean deployment run](https://github.com/ujjawal-bansal/relay-llm-gateway/actions/runs/52085878606/job/161053881897) extracted the self-hosted ZIP on a fresh runner and started the stock Compose images. Real Ollama generated a response. After stopping and restarting the stack, all three original request IDs remained in PostgreSQL. The next three requests produced a bypass and two hits against the persisted cache. Both starts passed the Prometheus scrape, Grafana data source and ten dashboard panel checks. [Reproduce the deployment check](docs/deployment.md#verify-the-release-on-a-clean-machine).
 
-The release checks also ran in two parts locally. With real Ollama, Redis, Kafka and PostgreSQL, the gateway served three checks before a JAR restart and three after it. All six log IDs were unique, the original three survived, and the second startup produced two cache hits after one uncached call. The complete manual Actions job using stock images has not been run here.
+An earlier local Compose check used native Kafka and bind-mounted Ollama, Prometheus and Grafana binaries to fit a smaller filesystem. It verified login, role-specific controls and logout in Chromium. The combined HTTPS and monitoring configuration passed Compose validation, and Caddy validated its configuration locally.
 
 A follow-up monitoring check used the packaged gateway in demo mode, Prometheus and Grafana on loopback. All ten panel queries ran successfully through Grafana. Both budget panels returned data. The Redis-backed timing measurements below come from live mode with Testcontainers.
 
@@ -278,11 +282,20 @@ The bundle excludes `.env`, `.secrets`, runtime data, browser dependencies and D
 
 ## Benchmark
 
-**Relay held 5,000 simultaneous SSE streams open and finished every stream. The 15 ms p99 overhead goal remains unmet.** The two workloads below separate connection capacity from continuous token delivery. They ran on one shared 2-vCPU, 8 GiB Linux host with Java 25, a local provider fixture, load generator, PostgreSQL 17 with pgvector, Redis 7 and native Kafka 3.9.1. The tests use live gateway mode with caching and fallback disabled. Both harnesses start their own Docker dependencies and require no commercial credentials.
+**Relay completed 5,000 simultaneous SSE streams with zero HTTP failures and 3.84 ms p99 request overhead** in a [GitHub Actions run with a 15 ms gate](https://github.com/ujjawal-bansal/relay-llm-gateway/actions/runs/52085645949). The test ran on a four-vCPU Ubuntu runner with Java 25, k6 1.2.3, a local streaming provider fixture, Redis, Kafka and PostgreSQL with pgvector. It measures the warmed gateway on one host. Internet latency, real model inference and provider quotas are outside this test.
 
-The capacity test [records each phase](docs/adr/006-stream-measurement.md) of a request. Use Node 22.12+ with a high file descriptor limit for the Node and Java processes. Check available ports and memory before running.
+| GitHub runner | Median | p95 | p99 | Ordered updates | Completed streams |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [First measurement](load/results-5000-actions.txt) | 2.89 ms | 3.84 ms | 4.88 ms | 20,000 | 5,000 |
+| [15 ms gate enabled](load/results-5000-actions-gated.txt) | 2.11 ms | 2.91 ms | 3.84 ms | 20,000 | 5,000 |
 
-### 5,000 simultaneous streams with k6
+For each request, k6 measured elapsed time through the end of the HTTP body and subtracted the fixture’s hold time. The resulting overhead includes connection setup, client scheduling, routing and budget checks. The gateway ran in live mode with cache and fallback disabled. After 800 warmups, the gated run opened 74.97 streams/s. The gateway and fixture each reported 5,000 open streams on three checks. The fixture sent 981.6 updates/s across all streams. Every response contained usage and `[DONE]`. PostgreSQL retained 5,800 rows and Redis matched their USD 0.232 synthetic cost.
+
+To repeat the gated run, choose **Actions → Measure 5000 concurrent streams → Run workflow**, select `k6` and `warm-even`, and enable the 15 ms check. The [measurement design](docs/adr/006-stream-measurement.md) covers the fixture, timing boundaries and distinct Node client test. The results are sensitive to host resources and workload. The shared two-vCPU runs below exceeded the same threshold.
+
+### 5,000 simultaneous streams on the shared Cloud host
+
+The following local tests ran with Java 25 on a shared two-vCPU, 8 GiB Linux machine. Use Node 22.12+ with a high file descriptor limit for both Node and Java. Both harnesses start their own Docker dependencies and require no commercial credentials.
 
 With k6 1.2.3 the [connection test](load/held-streams.js) completed **5,000 of 5,000** requests with zero HTTP failures. The gateway and provider both reported 5,000 open streams on three checks. k6 recorded the same peak and verified 20,000 ordered updates, exact token usage and a terminal marker on every stream. See the [raw results](load/results-5000-k6.txt).
 
