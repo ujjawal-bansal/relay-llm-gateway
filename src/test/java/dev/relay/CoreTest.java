@@ -237,6 +237,33 @@ class CoreTest {
   }
 
   @Test
+  void guardsPreserveDirectionsBoundsAndStatesWithoutMatchingSubstrings() {
+    for (String[] pair :
+        List.of(
+            new String[] {"Sort by price ASC", "Sort by price DESC"},
+            new String[] {"sort ascending", "sort descending"},
+            new String[] {"oldest first", "newest first"},
+            new String[] {"A-Z", "Z-A"},
+            new String[] {"low to high", "high to low"},
+            new String[] {"copy from New York to Rome", "copy from Rome to New York"},
+            new String[] {"count > 50", "count < 50"},
+            new String[] {"limit 10 GB", "limit 10 MB"},
+            new String[] {"deliver on weekdays", "deliver on weekends"},
+            new String[] {"pickup on Monday", "pickup on Friday"},
+            new String[] {"grant access", "revoke access"},
+            new String[] {"turn on notifications", "turn off notifications"},
+            new String[] {"view public tickets", "view private tickets"},
+            new String[] {"export CSV", "export PDF"})) {
+      assertNotEquals(SemanticCache.guards(pair[0]), SemanticCache.guards(pair[1]), pair[0]);
+    }
+    assertEquals(List.of("descending"), SemanticCache.guards("Please sort DESCENDING."));
+    assertEquals(List.of(), SemanticCache.guards("The mascot descends on a platform."));
+    assertEquals(
+        SemanticCache.guards("How can I sort dates ascending?"),
+        SemanticCache.guards("Please sort these dates ascending."));
+  }
+
+  @Test
   void sensitiveDifferencesPartitionCache() {
     assertNotEquals(SemanticCache.guards("HTTP 409"), SemanticCache.guards("HTTP 429"));
     assertNotEquals(SemanticCache.guards("30 per hour"), SemanticCache.guards("30 per day"));

@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.regex.Pattern;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -30,15 +31,15 @@ class SemanticCache {
     this.providers = providers;
   }
 
-  private static final java.util.regex.Pattern GUARD = guardPattern();
+  private static final Pattern GUARD = guardPattern();
 
-  private static java.util.regex.Pattern guardPattern() {
+  private static Pattern guardPattern() {
     try {
       String pattern =
           new org.springframework.core.io.ClassPathResource("cache-guards.regex")
               .getContentAsString(StandardCharsets.UTF_8)
               .strip();
-      return java.util.regex.Pattern.compile(pattern);
+      return Pattern.compile(pattern, Pattern.UNICODE_CHARACTER_CLASS);
     } catch (java.io.IOException e) {
       throw new ExceptionInInitializerError(e);
     }
@@ -63,6 +64,8 @@ class SemanticCache {
       String context =
           JSON.writeValueAsString(
               List.of(
+                  // Isolate pre-upgrade answers even if this prompt has no guard words.
+                  "intent-v2",
                   team.name(),
                   user,
                   guards(messages.getLast().content()),

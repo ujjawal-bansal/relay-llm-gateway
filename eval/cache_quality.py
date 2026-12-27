@@ -10,10 +10,13 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument("--model", default="all-minilm")
 parser.add_argument("--port", type=int, default=11434)
-parser.add_argument("--pairs", choices=["cache-pairs.tsv", "holdout.tsv"], default="cache-pairs.tsv")
+parser.add_argument("--pairs", default="cache-pairs.tsv",
+                    choices=["cache-pairs.tsv", "holdout.tsv", "challenge.tsv", "validation.tsv"])
+parser.add_argument("--baseline", type=Path, help="Previous guard regex to compare at 0.95")
 args = parser.parse_args()
 root = Path(__file__).parent
-pattern = (root.parent / "src/main/resources/cache-guards.regex").read_text().strip()
+pattern = re.compile((root.parent / "src/main/resources/cache-guards.regex").read_text().strip())
+baseline = re.compile(args.baseline.read_text().strip()) if args.baseline else None
 with (root / args.pairs).open() as file:
     pairs = list(csv.DictReader(file, delimiter="\t"))
 texts = list(dict.fromkeys(p[k] for p in pairs for k in ("first", "second")))
@@ -28,13 +31,13 @@ for i in range(0, len(texts), 8):
     vectors.update(zip(batch, embeddings, strict=True))
 
 
-def scope(text):
-    return re.findall(pattern, text.lower())
+def scope(text, guard=pattern):
+    return [m.group() for m in guard.finditer(text.lower())]
 
 
 def similarity(first, second):
     a, b = vectors[first], vectors[second]
-    return sum(x * y for x, y in zip(a, b)) / (math.hypot(*a) * math.hypot(*b))
+    return sum(x * y for x, y in zip(a, b, strict=True)) / (math.hypot(*a) * math.hypot(*b))
 
 
 scores = [(similarity(p["first"], p["second"]), p["reuse"] == "1",
@@ -48,6 +51,14 @@ for guard in [False, True]:
         wrong = hits.count(False)
         error = f"{wrong / len(hits):.1%}" if hits else "n/a"
         print(f"{str(guard):<9}{cutoff:>5.2f}{len(hits):>6}{wrong:>7}{len(hits)/len(pairs):>10.1%}{error:>15}{missed:>14}")
+if baseline:
+    print("\nGuard comparison at 0.95 using the same vectors")
+    print("policy    correct_hits  wrong_hits  missed_reuse")
+    for policy, guard in (("baseline", baseline), ("current", pattern)):
+        hits = [good for pair, (score, good, _) in zip(pairs, scores, strict=True)
+                if score >= .95 and scope(pair["first"], guard) == scope(pair["second"], guard)]
+        print(f"{policy:<10}{sum(hits):>12}{hits.count(False):>12}{sum(g for _, g, _ in scores) - sum(hits):>14}")
+
 print("\nIncorrect reuse at 0.95 before guard")
 for pair, (score, good, safe) in zip(pairs, scores):
     if not good and score >= .95:

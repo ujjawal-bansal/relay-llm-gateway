@@ -1,0 +1,29 @@
+validation.tsv | Model all-minilm | 32 synthetic pairs | 384 dimensions
+guarded  cutoff  hits  wrong  hit_rate  wrong_per_hit  missed_reuse
+False     0.80    28     12     87.5%          42.9%             0
+False     0.85    27     11     84.4%          40.7%             0
+False     0.90    25      9     78.1%          36.0%             0
+False     0.92    23      8     71.9%          34.8%             1
+False     0.95    18      6     56.2%          33.3%             4
+False     0.97    14      3     43.8%          21.4%             5
+False     0.99    10      1     31.2%          10.0%             7
+True      0.80    17      2     53.1%          11.8%             1
+True      0.85    17      2     53.1%          11.8%             1
+True      0.90    16      1     50.0%           6.2%             1
+True      0.92    14      0     43.8%           0.0%             2
+True      0.95    12      0     37.5%           0.0%             4
+True      0.97    11      0     34.4%           0.0%             5
+True      0.99     9      0     28.1%           0.0%             7
+
+Guard comparison at 0.95 using the same vectors
+policy    correct_hits  wrong_hits  missed_reuse
+baseline            12           4             4
+current             12           0             4
+
+Incorrect reuse at 0.95 before guard
+0.9655   blocked   How do I list expenses in ascending order? | How do I list expenses in descending order?
+0.9975   blocked   Can I transfer videos from Vimeo to YouTube? | Can I transfer videos from YouTube to Vimeo?
+0.9885   blocked   How do I display transactions below the reporting limit? | How do I display transactions above the reporting limit?
+0.9628   blocked   Can I schedule the reminder for today? | Can I schedule the reminder for tomorrow?
+0.9800   blocked   What settings require a restart after the upgrade? | What settings require a restart before the upgrade?
+0.9699   blocked   How do I configure a recording limit of 60 minutes? | How do I configure a recording limit of 60 seconds?

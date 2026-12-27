@@ -1,0 +1,39 @@
+challenge.tsv | Model all-minilm | 80 synthetic pairs | 384 dimensions
+guarded  cutoff  hits  wrong  hit_rate  wrong_per_hit  missed_reuse
+False     0.80    76     36     95.0%          47.4%             0
+False     0.85    71     31     88.8%          43.7%             0
+False     0.90    63     24     78.8%          38.1%             1
+False     0.92    60     22     75.0%          36.7%             2
+False     0.95    51     16     63.7%          31.4%             5
+False     0.97    44     13     55.0%          29.5%             9
+False     0.99    20      5     25.0%          25.0%            25
+True      0.80    43      3     53.8%           7.0%             0
+True      0.85    42      2     52.5%           4.8%             0
+True      0.90    39      0     48.8%           0.0%             1
+True      0.92    38      0     47.5%           0.0%             2
+True      0.95    35      0     43.8%           0.0%             5
+True      0.97    31      0     38.8%           0.0%             9
+True      0.99    15      0     18.8%           0.0%            25
+
+Guard comparison at 0.95 using the same vectors
+policy    correct_hits  wrong_hits  missed_reuse
+baseline            35          12             5
+current             35           0             5
+
+Incorrect reuse at 0.95 before guard
+0.9983   blocked   Sort orders from low to high. | Sort orders from high to low.
+0.9888   blocked   How can I list accounts from A to Z? | How can I list accounts from Z to A?
+0.9783   blocked   Show the highest priority ticket in my queue. | Show the lowest priority ticket in my queue.
+0.9910   blocked   How do I filter rows where score > 50? | How do I filter rows where score < 50?
+0.9893   blocked   How can I filter out requests taking at least 20 ms? | How can I filter out requests taking at most 20 ms?
+0.9804   blocked   Show me transactions before the cutoff date. | Show me transactions after the cutoff date.
+0.9690   blocked   How many files fit in 10 GB? | How many files fit in 10 MB?
+0.9986   blocked   How do I transfer data from Berlin to Paris? | How do I transfer data from Paris to Berlin?
+0.9830   blocked   Can I change my booking before check-in? | Can I change my booking after check-in?
+0.9978   blocked   How do I convert a file from PNG to JPEG? | How do I convert a file from JPEG to PNG?
+0.9986   blocked   What is the timetable for trains from London to Edinburgh? | What is the timetable for trains from Edinburgh to London?
+0.9865   blocked   How do I sort book titles Z-A? | How do I sort book titles A-Z?
+0.9827   blocked   Which vouchers expire within 2 weeks? | Which vouchers expire within 2 months?
+0.9829   blocked   Show the list of orders where the quantity is >= 20. | Show the list of orders where the quantity is <= 20.
+0.9529   blocked   Are international deliveries available on weekends? | Are international deliveries available on weekdays?
+0.9601   blocked   Can I return an item without a receipt? | Can I return an item with a receipt?

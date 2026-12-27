@@ -1,0 +1,81 @@
+reuse	first	second
+1	How can I sort invoices by newest first?	How do I sort invoices by newest first?
+1	Can I order the customer list by balance in descending order?	Can I order customers by balance in descending order?
+1	Sort orders from low to high.	Please sort orders from low to high.
+1	How do I list files in ascending order?	How can I list files in ascending order?
+1	How do I export my orders to CSV?	How can I export my orders to CSV?
+1	Where do I change the default currency?	Where can I change the default currency?
+1	How do I revoke a contractor's access?	How can I revoke access for a contractor?
+1	Can I set the timeout to 60 seconds?	Can I set a timeout of 60 seconds?
+1	How can I make a repository private?	How do I make a repository private?
+1	How do I turn off push notifications?	How can I turn off push notifications?
+1	How can I archive old messages?	How can I archive my old messages?
+1	How do I rotate a database password?	How can I rotate my database password?
+1	Where are the logs for failed jobs?	Where can I find the logs for failed jobs?
+1	Is single sign-on supported?	Do you support single sign-on?
+1	What is the maximum upload size?	What's the maximum upload size?
+1	How do I filter payments above $250?	How can I filter payments above $250?
+1	Can I see the last successful deployment?	Where can I see the last successful deployment?
+1	Can I install the CLI without administrator rights?	Can the CLI be installed without administrator rights?
+1	How do I find invoices for March?	Where can I find March invoices?
+1	What is a Redis transaction?	Explain what a Redis transaction is.
+1	What does HTTP 503 mean?	What does the HTTP 503 error mean?
+1	How can I schedule a monthly backup?	How do I schedule a monthly backup?
+1	How can I change the email on my account?	How do I change my account email?
+1	Show me the oldest build logs.	Please show me the oldest build logs.
+0	How do I sort invoices by newest first?	How do I sort invoices by oldest first?
+0	How do I return records with ORDER BY price ASC?	How do I return records with ORDER BY price DESC?
+0	Sort orders from low to high.	Sort orders from high to low.
+0	How can I list accounts from A to Z?	How can I list accounts from Z to A?
+0	Show the highest priority ticket in my queue.	Show the lowest priority ticket in my queue.
+0	Which event was the first in the session?	Which event was the last in the session?
+0	How do I filter rows where score > 50?	How do I filter rows where score < 50?
+0	How can I filter out requests taking at least 20 ms?	How can I filter out requests taking at most 20 ms?
+0	What is the minimum upload size?	What is the maximum upload size?
+0	How do I revoke access for an existing user?	How do I grant access for an existing user?
+0	How do I turn off notifications for this channel?	How do I turn on notifications for this channel?
+0	List the active keys for this team.	List the inactive keys for this team.
+0	How do I switch a workspace to private visibility?	How do I switch a workspace to public visibility?
+0	Show me transactions before the cutoff date.	Show me transactions after the cutoff date.
+0	What is the fee for transferring €25?	What is the fee for transferring £25?
+0	How many files fit in 10 GB?	How many files fit in 10 MB?
+0	Show me accounts that have verified their email.	Show me accounts that have not verified their email.
+0	How do I export a database snapshot?	How do I import a database snapshot?
+0	How do I restore an archived team?	How do I delete an archived team?
+0	How do I filter logs by status code 403?	How do I filter logs by status code 404?
+0	Can I download reports as CSV files?	Can I download reports as PDF files?
+0	How do I transfer data from Berlin to Paris?	How do I transfer data from Paris to Berlin?
+0	What is the refund policy for business accounts?	What is the refund policy for personal accounts?
+0	How can I connect my calendar to Outlook?	How can I connect my calendar to Gmail?
+1	How can I download my tax forms?	How do I download my tax forms?
+1	Where do I find the reference number for my order?	Where can I find my order reference number?
+1	Can I get alerts for failed deliveries?	Can I receive alerts for failed deliveries?
+1	What is the minimum age to rent a car?	What's the minimum age to rent a car?
+1	How do I book an appointment online?	How can I book an appointment online?
+1	Can you show the latest train timetable?	Please show the latest train timetable.
+1	How do I display the sensor readings in decreasing order?	How can I display sensor readings in decreasing order?
+1	Are invoices available in PDF format?	Are the invoices available in PDF format?
+1	How can I disable auto-renewal?	How do I disable auto-renewal?
+1	How often is the inventory updated?	How frequently is inventory updated?
+1	What does the delivery status pending mean?	What does pending mean in the delivery status?
+1	How do I schedule a pickup after 5 PM?	How can I schedule a pickup after 5 PM?
+1	Can I return an item without the original box?	Can I return an item without its original box?
+1	How do I select orders over 100 euros?	How can I select orders over 100 euros?
+1	Where are the weekly attendance reports?	Where can I find the weekly attendance reports?
+1	Can I change the language of my receipt?	Can I change the language on my receipt?
+0	How do I display sensor readings in decreasing order?	How do I display sensor readings in increasing order?
+0	Show the earliest departure time for this train.	Show the latest departure time for this train.
+0	Can I change my booking before check-in?	Can I change my booking after check-in?
+0	How do I convert a file from PNG to JPEG?	How do I convert a file from JPEG to PNG?
+0	What is the timetable for trains from London to Edinburgh?	What is the timetable for trains from Edinburgh to London?
+0	How do I sort book titles Z-A?	How do I sort book titles A-Z?
+0	Which vouchers expire within 2 weeks?	Which vouchers expire within 2 months?
+0	Show the list of orders where the quantity is >= 20.	Show the list of orders where the quantity is <= 20.
+0	How do I exclude damaged items from inventory?	How do I include damaged items in inventory?
+0	Are international deliveries available on weekends?	Are international deliveries available on weekdays?
+0	Can I return an item without a receipt?	Can I return an item with a receipt?
+0	How do I schedule a pickup for Monday?	How do I schedule a pickup for Friday?
+0	Can I unlock my travel card abroad?	Can I lock my travel card abroad?
+0	Where do I find my boarding pass?	Where do I find my baggage tag?
+0	What is the baggage allowance for economy class?	What is the baggage allowance for business class?
+0	What does the red indicator on the charger mean?	What does the green indicator on the charger mean?

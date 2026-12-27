@@ -19,7 +19,7 @@ INPUTS = """
     console/tsconfig.json console/vite.config.ts console/public/relay.svg
     console/src/*.tsx console/src/*.css
     deploy/Caddyfile docs/adr/*.md docs/deployment.md docs/licenses/*.txt docs/overview.png
-    eval/cache_quality.py eval/cache-pairs.tsv eval/holdout.tsv eval/*results.txt
+    eval/cache_quality.py eval/cache-pairs.tsv eval/holdout.tsv eval/challenge.tsv eval/validation.tsv eval/*results.txt
     load/concurrent.mjs load/streams.js load/held-streams.js load/results-*.txt
     monitoring/dashboards/relay.json monitoring/prometheus.yml
     monitoring/provisioning/dashboards/relay.yaml monitoring/provisioning/datasources/relay.yaml

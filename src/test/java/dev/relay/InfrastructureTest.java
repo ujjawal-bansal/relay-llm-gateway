@@ -205,6 +205,11 @@ class InfrastructureTest {
   }
 
   HttpResponse<String> call(String model, String prompt, boolean stream) throws Exception {
+    return call(model, prompt, stream, prompt.startsWith("cache"));
+  }
+
+  HttpResponse<String> call(String model, String prompt, boolean stream, boolean cache)
+      throws Exception {
     String json =
         JSON.writeValueAsString(
             Map.of(
@@ -219,7 +224,7 @@ class InfrastructureTest {
     return client.send(
         HttpRequest.newBuilder(URI.create(url + "/v1/chat/completions"))
             .header("Authorization", "Bearer " + key)
-            .header("X-Relay-Cache", String.valueOf(prompt.startsWith("cache")))
+            .header("X-Relay-Cache", String.valueOf(cache))
             .POST(HttpRequest.BodyPublishers.ofString(json))
             .build(),
         HttpResponse.BodyHandlers.ofString());
@@ -418,6 +423,26 @@ class InfrastructureTest {
     assertEquals(13, gem.at("/usage/total_tokens").asInt());
     assertEquals("gemini", gem.at("/choices/0/message/content").asString());
     assertTrue(call("llama3.2", "test", true).body().contains("ollama"));
+  }
+
+  @Test
+  void pgvectorSeparatesOppositeSortOrdersEvenWithIdenticalEmbeddings() throws Exception {
+    // The fixture maps every input to the same vector. Cosine similarity alone would accept both.
+    var asc = "How can I sort the list by date ascending?";
+    var desc = "How can I sort the list by date descending?";
+    int before = calls.get();
+    for (String prompt : List.of(asc, desc)) {
+      var res = call("gpt-4o-mini", prompt, false, true);
+      assertEquals(200, res.statusCode());
+      assertEquals("miss", res.headers().firstValue("X-Relay-Cache").orElseThrow());
+      assertEquals(prompt, JSON.readTree(res.body()).at("/choices/0/message/content").asString());
+    }
+    for (String prompt : List.of(asc, desc)) {
+      var res = call("gpt-4o-mini", prompt.replace("can I", "do I"), false, true);
+      assertEquals("hit", res.headers().firstValue("X-Relay-Cache").orElseThrow());
+      assertEquals(prompt, JSON.readTree(res.body()).at("/choices/0/message/content").asString());
+    }
+    assertEquals(before + 2, calls.get());
   }
 
   @Test
