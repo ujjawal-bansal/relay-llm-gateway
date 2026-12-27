@@ -31,7 +31,7 @@ class Providers {
     this.settings = settings;
     var allowed =
         Arrays.asList(
-            settings.get("FALLBACK_PROVIDERS", "Anthropic,OpenAI,Gemini,Ollama").split(","));
+            settings.get("FALLBACK_PROVIDERS", "Anthropic,OpenAI,Groq,Gemini,Ollama").split(","));
     fallbackModels =
         settings.models.stream()
             .filter(settings::enabled)
@@ -166,8 +166,16 @@ class Providers {
       }
     }
     switch (provider) {
-      case "OpenAI" -> {
-        path = "/v1/chat/completions";
+      case "OpenAI", "Groq" -> {
+        if (provider.equals("Groq")) {
+          path = "/openai/v1/chat/completions";
+          body.remove("max_tokens");
+          body.put("max_completion_tokens", q.max());
+          if (model.id().startsWith("openai/gpt-oss-")) {
+            body.put("reasoning_effort", "low");
+            body.put("include_reasoning", false);
+          }
+        } else path = "/v1/chat/completions";
         b.header("Authorization", "Bearer " + key);
         body.put("stream_options", Map.of("include_usage", true));
       }
@@ -304,10 +312,12 @@ class Providers {
     if (node.has("error")) throw new Failure(502, "Upstream error");
     String text = "", finish = "";
     switch (provider) {
-      case "OpenAI" -> {
+      case "OpenAI", "Groq" -> {
         JsonNode choice = node.path("choices").path(0);
         text = choice.path("delta").path("content").asString("");
         finish = choice.path("finish_reason").asString("");
+        if (provider.equals("Groq"))
+          u.update(node.path("x_groq").path("usage"), "prompt_tokens", "completion_tokens");
         u.update(node.path("usage"), "prompt_tokens", "completion_tokens");
       }
       case "Anthropic" -> {

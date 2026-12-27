@@ -142,8 +142,8 @@ export function Traffic({
           s.points.reduce((a, p) => ({ ...a, ...p.providers }), {} as Record<string, number>),
         ).sort(
           (a, b) =>
-            ['OpenAI', 'Anthropic', 'Gemini', 'Ollama'].indexOf(a) -
-            ['OpenAI', 'Anthropic', 'Gemini', 'Ollama'].indexOf(b),
+            ['Groq', 'Gemini', 'Ollama', 'OpenAI', 'Anthropic'].indexOf(a) -
+            ['Groq', 'Gemini', 'Ollama', 'OpenAI', 'Anthropic'].indexOf(b),
         )
   const date = (time: number) =>
     new Date(time).toLocaleString(

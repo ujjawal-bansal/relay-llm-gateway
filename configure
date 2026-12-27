@@ -8,6 +8,9 @@ DB_PASSWORD=$(openssl rand -hex 24)
 RELAY_ADMIN_KEY=$(openssl rand -hex 32)
 RELAY_TEAMS='[{"name":"Engineering","key":"$(openssl rand -hex 32)","budget":100,"rpm":120}]'
 INR_PER_USD=85
+# Remove a provider from this list only when you want to use its API.
+RELAY_DISABLED_PROVIDERS=OpenAI,Anthropic
+GROQ_API_KEY=
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
 GEMINI_API_KEY=

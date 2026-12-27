@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 @Component
 class Demo {
   final Settings cfg;
+  final List<Model> models;
   final Store store;
   final Ingestion ingestion;
   final Limits limits;
@@ -27,7 +28,9 @@ class Demo {
     this.store = store;
     this.ingestion = ingestion;
     this.limits = limits;
+    models = cfg.models.stream().filter(cfg::enabled).toList();
     if (!cfg.demo) return;
+    if (models.isEmpty()) throw new IllegalStateException("Enable at least one demo provider");
     store.create("support-reply", "Answer support questions in a warm, concise voice.");
     store.create("support-reply", "Start with a specific solution. Offer one next step.");
     store.test(new Experiment("support-reply", 1, 2, 50));
@@ -43,13 +46,13 @@ class Demo {
         store.save(sample(time, i > 48, -1));
       }
     }
-    for (int i = 4; i >= 0; i--) store.save(sample(start - 2200L * (i + 1), false, i));
+    for (int i = models.size() - 1; i >= 0; i--)
+      store.save(sample(start - 2200L * (i + 1), false, i));
   }
 
   private Entry sample(long time, boolean old, int fixed) {
-    int x = random.nextInt(100);
-    int index = fixed >= 0 ? fixed : x < 37 ? 0 : x < 64 ? 1 : x < 81 ? 2 : x < 89 ? 3 : 4;
-    Model model = cfg.models.get(index);
+    int index = fixed >= 0 ? fixed : (int) (Math.pow(random.nextDouble(), 1.5) * models.size());
+    Model model = models.get(index);
     Team team = cfg.teams.get(fixed >= 0 ? fixed % 4 : random.nextInt(4));
     int status = fixed < 0 && random.nextDouble() < .017 ? 429 : 200;
     boolean hit =

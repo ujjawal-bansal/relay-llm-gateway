@@ -13,11 +13,14 @@ class Settings {
   final String admin;
   final List<Model> models;
   final List<Team> teams;
+  static final Set<String> PROVIDERS = Set.of("OpenAI", "Anthropic", "Groq", "Gemini", "Ollama");
+  private final Set<String> disabled = new HashSet<>();
   final double fx;
   static final String DEFAULT_MODELS =
       """
       [{"id":"gpt-4o","provider":"OpenAI","input":2.5,"output":10},
        {"id":"claude-sonnet-4-6","provider":"Anthropic","input":3,"output":15},
+       {"id":"openai/gpt-oss-20b","provider":"Groq","input":0.17,"output":0.36},
        {"id":"gemini-3.5-flash-lite","provider":"Gemini","input":0.3,"output":2.5},
        {"id":"llama3.2","provider":"Ollama","input":0,"output":0},
        {"id":"gpt-4o-mini","provider":"OpenAI","input":0.15,"output":0.6}]
@@ -29,6 +32,12 @@ class Settings {
     if (!Set.of("demo", "live").contains(mode))
       throw new IllegalArgumentException("Invalid RELAY_MODE");
     demo = mode.equals("demo");
+    for (String name : get("RELAY_DISABLED_PROVIDERS", "").split(",")) {
+      if (name.isBlank()) continue;
+      if (!PROVIDERS.contains(name.trim()))
+        throw new IllegalStateException("Unknown provider in RELAY_DISABLED_PROVIDERS");
+      disabled.add(name.trim());
+    }
     fx = Double.parseDouble(get("INR_PER_USD", "85"));
     admin = demo ? "" : get("RELAY_ADMIN_KEY", "");
     models =
@@ -58,9 +67,14 @@ class Settings {
     }
     names.clear();
     for (Model m : models) {
-      if (!m.id().matches("[a-zA-Z0-9._:-]{1,100}")
+      // Only Groq accepts a namespaced ID. It is a JSON field, never a URL path.
+      boolean namespaced =
+          "Groq".equals(m.provider())
+              && m.id().matches("[a-zA-Z0-9_-]+/[a-zA-Z0-9_][a-zA-Z0-9._-]*");
+      if (m.id().length() > 100
+          || (!namespaced && !m.id().matches("[a-zA-Z0-9._:-]{1,100}"))
           || !names.add(m.id())
-          || !Set.of("OpenAI", "Anthropic", "Gemini", "Ollama").contains(m.provider())
+          || !PROVIDERS.contains(m.provider())
           || !(m.input() >= 0 && m.output() >= 0 && m.input() < 10000 && m.output() < 10000))
         throw new IllegalStateException("Invalid model configuration");
     }
@@ -76,6 +90,7 @@ class Settings {
         switch (provider) {
           case "OpenAI" -> "https://api.openai.com";
           case "Anthropic" -> "https://api.anthropic.com";
+          case "Groq" -> "https://api.groq.com";
           case "Gemini" -> "https://generativelanguage.googleapis.com";
           default -> "";
         };
@@ -87,6 +102,7 @@ class Settings {
   }
 
   boolean enabled(Model m) {
+    if (disabled.contains(m.provider())) return false;
     return demo
         || (!url(m.provider()).isEmpty()
             && (m.provider().equals("Ollama") || !key(m.provider()).isEmpty()));

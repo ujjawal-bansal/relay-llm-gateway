@@ -7,6 +7,7 @@ import {
   type Money,
   type Stats,
   Model,
+  modelName,
   Select,
   options,
   number,
@@ -130,7 +131,9 @@ export function Playground({
   refresh,
 }: Common & { replay?: Entry; team: string }) {
   const models = cfg.models.filter((m) => m.enabled).map((m) => m.model.id)
-  const [model, setModel] = useState(replay?.model || models[0])
+  const [model, setModel] = useState(
+    replay && models.includes(replay.model) ? replay.model : models[0],
+  )
   const [owner, setOwner] = useState(replay?.team || team || cfg.teams[0].name)
   const [messages, setMessages] = useState(
     replay?.query.messages || [{ role: 'user', content: 'Explain how an LLM gateway works.' }],
@@ -241,7 +244,7 @@ export function Playground({
               Model
               <Select
                 label="Playground model"
-                items={options(models)}
+                items={Object.fromEntries(models.map((id) => [id, modelName(id)]))}
                 value={model || 'None configured'}
                 onChange={setModel}
               />
@@ -675,8 +678,8 @@ export function Docs({ cfg }: { cfg: Config }) {
     <section className="form stack">
       <h2>Connect an application</h2>
       <p>
-        Set your OpenAI client's base URL to the gateway and use a team key. This endpoint accepts text
-        chat completions.
+        Use a Relay team key with the OpenAI SDK. The selected provider handles the request.
+        For example, Groq runs <code>openai/gpt-oss-20b</code> using your Groq account.
       </p>
       <div className="tools">
         <code>{url}</code>
@@ -695,7 +698,7 @@ export function Docs({ cfg }: { cfg: Config }) {
           '", api_key=' +
           (cfg.demo ? '"demo"' : 'os.environ["RELAY_KEY"]') +
           ')\nstream = client.chat.completions.create(\n    model="' +
-          (cfg.models.find((m) => m.enabled)?.model.id || 'gpt-4o') +
+          (cfg.models.find((m) => m.enabled)?.model.id || 'openai/gpt-oss-20b') +
           '",\n    messages=[{"role": "user", "content": "Hello"}],\n    stream=True,\n)\nfor event in stream:\n    print(event.choices[0].delta.content or "", end="")'}
       </pre>
       <h3>Request controls</h3>

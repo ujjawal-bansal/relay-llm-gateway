@@ -8,10 +8,8 @@ on:
         required: true
         options:
           - available
-          - OpenAI
-          - Anthropic
+          - Groq
           - Gemini
-          - OpenAI+Anthropic
 permissions:
   contents: read
 concurrency: relay-provider-check
@@ -35,16 +33,15 @@ jobs:
       - name: Start the gateway with the selected repository secrets
         env:
           SELECTION: ${{ inputs.provider }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ inputs.provider != 'Gemini' && secrets.GROQ_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ inputs.provider != 'Groq' && secrets.GEMINI_API_KEY || '' }}
         run: |
           set -euo pipefail
           models="$RUNNER_TEMP/models"
           : > "$models"
-          for provider in OpenAI Anthropic Gemini; do
+          for provider in Groq Gemini; do
             name="${provider^^}_API_KEY"
-            if [[ "$SELECTION" != available && "+$SELECTION+" != *"+$provider+"* ]]; then
+            if [[ "$SELECTION" != available && "$SELECTION" != "$provider" ]]; then
               unset "$name"
               continue
             fi
@@ -54,8 +51,7 @@ jobs:
               continue
             fi
             case "$provider" in
-              OpenAI) echo gpt-4o-mini ;;
-              Anthropic) echo claude-sonnet-4-6 ;;
+              Groq) echo openai/gpt-oss-20b ;;
               Gemini) echo gemini-3.5-flash-lite ;;
             esac >> "$models"
           done
@@ -67,8 +63,7 @@ jobs:
           services:
             gateway:
               environment:
-                OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-                ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+                GROQ_API_KEY: ${GROQ_API_KEY:-}
                 GEMINI_API_KEY: ${GEMINI_API_KEY:-}
                 FALLBACK_PROVIDERS: disabled
           COMPOSE
@@ -80,9 +75,7 @@ jobs:
           export RELAY_KEY
           failed=0
           while read -r model; do
-            limit=48
-            if [[ "$model" == gemini-* ]]; then limit=512; fi
-            if ! python3 scripts/smoke.py --require-live --summary-only --max-tokens "$limit" --model "$model" | tee -a "$GITHUB_STEP_SUMMARY"; then
+            if ! python3 scripts/smoke.py --require-live --summary-only --max-tokens 512 --model "$model" | tee -a "$GITHUB_STEP_SUMMARY"; then
               echo "- $model failed" >> "$GITHUB_STEP_SUMMARY"
               failed=1
             fi

@@ -11,6 +11,91 @@ class CoreTest {
     return new Settings(new MockEnvironment());
   }
 
+  private MockEnvironment groqEnvironment() {
+    return new MockEnvironment()
+        .withProperty("RELAY_MODE", "live")
+        .withProperty("RELAY_ADMIN_KEY", "admin-password-used-only-in-tests")
+        .withProperty(
+            "RELAY_TEAMS",
+            "[{\"name\":\"A\",\"key\":\"test-request-key-long-enough\",\"budget\":1,\"rpm\":1}]")
+        .withProperty("OPENAI_API_KEY", "unused-openai")
+        .withProperty("ANTHROPIC_API_KEY", "unused-anthropic")
+        .withProperty("GEMINI_API_KEY", "gemini-test")
+        .withProperty("RELAY_DISABLED_PROVIDERS", "OpenAI, Anthropic");
+  }
+
+  @Test
+  void groqNeverBorrowsCredentialsAndDisabledProvidersCannotBeFallbacks() {
+    var env = groqEnvironment();
+    var without = new Settings(env);
+    assertFalse(without.enabled(without.model("openai/gpt-oss-20b")));
+    var cfg = new Settings(env.withProperty("GROQ_API_KEY", "groq-test"));
+    var groq = cfg.model("openai/gpt-oss-20b");
+    var gemini = cfg.model("gemini-3.5-flash-lite");
+    assertTrue(cfg.enabled(groq));
+    assertFalse(cfg.enabled(cfg.model("gpt-4o")));
+    assertFalse(cfg.enabled(cfg.model("claude-sonnet-4-6")));
+    var routes = new Providers(cfg);
+    try {
+      assertEquals(List.of(groq, gemini), routes.plan(groq, true));
+      assertEquals(List.of(gemini, groq), routes.plan(gemini, true));
+      assertEquals(List.of(groq), routes.plan(groq, false));
+      var request =
+          routes.build(groq, new Query(List.of(new Message("user", "test")), 512, 0, "", 0));
+      assertEquals("https://api.groq.com/openai/v1/chat/completions", request.uri().toString());
+      assertEquals("Bearer groq-test", request.headers().firstValue("Authorization").orElseThrow());
+    } finally {
+      routes.close();
+    }
+  }
+
+  @Test
+  void groqNamespacesStayOutOfUrlPathsAndConfigTyposFailClosed() {
+    for (var pair : List.of("Groq:../model", "Groq:one/two/three", "Gemini:openai/gpt-oss-20b")) {
+      String[] fields = pair.split(":");
+      var env =
+          groqEnvironment()
+              .withProperty(
+                  "RELAY_MODELS",
+                  """
+                  [{"id":"%s","provider":"%s","input":1,"output":1}]
+                  """
+                      .formatted(fields[1], fields[0]));
+      assertThrows(IllegalStateException.class, () -> new Settings(env));
+    }
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            new Settings(
+                groqEnvironment().withProperty("RELAY_DISABLED_PROVIDERS", "OpenAI,Typo")));
+  }
+
+  @Test
+  void groqMetadataCountsUsageOnceAndKeepsReasoningPrivate() {
+    var usage = new Providers.Usage();
+    var text = new StringBuilder();
+    Providers.decode(
+        "Groq",
+        Settings.JSON.readTree(
+            """
+            {"choices":[{"delta":{"reasoning":"private","content":"response"}}],"x_groq":{"usage":{"prompt_tokens":8,"completion_tokens":5}}}
+            """),
+        usage,
+        text::append);
+    assertEquals("response", text.toString());
+    assertEquals(8, usage.input);
+    assertEquals(5, usage.output);
+    Providers.decode(
+        "Groq",
+        Settings.JSON.readTree(
+            """
+            {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":5}}
+            """),
+        usage,
+        text::append);
+    assertEquals(3160L, demo().model("openai/gpt-oss-20b").cost(usage.input, usage.output));
+  }
+
   @Test
   void maskAndRestoreEveryBoundary() {
     for (String value :

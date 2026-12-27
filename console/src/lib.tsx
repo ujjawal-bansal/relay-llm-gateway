@@ -1,12 +1,14 @@
 import { ChevronDown, type LucideIcon } from 'lucide-react'
 import openai from '@lobehub/icons-static-svg/icons/openai.svg'
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg'
+import groq from '@lobehub/icons-static-svg/icons/groq.svg'
 import gemini from '@lobehub/icons-static-svg/icons/gemini-color.svg'
 import ollama from '@lobehub/icons-static-svg/icons/ollama.svg'
 
 export const logos: Record<string, string> = {
   OpenAI: openai,
   Anthropic: claude,
+  Groq: groq,
   Gemini: gemini,
   Ollama: ollama,
 }
@@ -91,6 +93,7 @@ export const modelName = (id: string) =>
     ({
       'gpt-4o': 'GPT-4o',
       'claude-sonnet-4-6': 'Claude Sonnet 4.6',
+      'openai/gpt-oss-20b': 'Groq · GPT-OSS 20B',
       'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite',
       'gpt-4o-mini': 'GPT-4o mini',
       'llama3.2': 'Llama 3.2',

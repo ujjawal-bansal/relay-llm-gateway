@@ -7,6 +7,7 @@ services:
       EMBED_MODEL: all-minilm
       RELAY_MODELS: '[{"id":"smollm2:135m-instruct-q4_K_M","provider":"Ollama","input":0,"output":0}]'
       FALLBACK_PROVIDERS: Ollama
+      GROQ_API_KEY: ""
       OPENAI_API_KEY: ""
       ANTHROPIC_API_KEY: ""
       GEMINI_API_KEY: ""

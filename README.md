@@ -1,6 +1,6 @@
 # Relay · self-hosted LLM gateway
 
-One OpenAI-compatible text chat endpoint for OpenAI, Anthropic, Gemini and Ollama. Relay translates native provider streams, tracks spend, applies team limits and exposes a React console for investigating requests.
+One OpenAI-compatible text chat endpoint for Groq, Gemini, Ollama, OpenAI and Anthropic. Relay translates native provider streams, tracks spend, applies team limits and exposes a React console for investigating requests.
 
 Built with Java 25 virtual threads, Spring Boot 4 MVC, PostgreSQL with pgvector, Redis, Kafka and React with TypeScript. [Benchmark results](#benchmark) cover 5,000 open SSE connections and a separate sustained k6 workload. [Self-hosting instructions](docs/deployment.md) cover a private console, monitoring and an optional public HTTPS endpoint.
 
@@ -37,20 +37,20 @@ Open **http://localhost:3000**. Click any row → **Replay in playground**, swit
 
 ## Connect an application
 
-With the team API key configured as `OPENAI_API_KEY`, change the OpenAI SDK's base URL.
+The OpenAI SDK can talk to Relay even if you have no OpenAI account. Set the SDK's `OPENAI_API_KEY` to your **Relay team key** in the client application and point its base URL at Relay. Use a model returned by `GET /v1/models`.
 
 ```sh
 export OPENAI_BASE_URL=http://localhost:3000/v1
 ```
 
-The app sends a **Relay team key**. Provider keys stay on the server. With those environment variables set, Python applications can use `OpenAI()` unchanged. The OpenAI Python SDK 2.54.0 passed model discovery, regular and streamed completions, final usage and HTTP 400 handling against the local demo. This checks client compatibility across all five demo model IDs.
+The app sends a **Relay team key**. Provider keys stay on the server. With those environment variables set, Python applications can use `OpenAI()` unchanged. The OpenAI Python SDK 2.54.0 passed model discovery, regular and streamed completions, final usage and HTTP 400 handling against the local demo.
 
 A minimal streaming call in the demo uses `demo` as the Engineering team key.
 
 ```sh
 curl -N http://localhost:3000/v1/chat/completions \
   -H 'Authorization: Bearer demo' -H 'Content-Type: application/json' \
-  -d '{"model":"gpt-4o","messages":[{"role":"user","content":"Explain an LLM gateway"}],"stream":true,"stream_options":{"include_usage":true}}'
+  -d '{"model":"openai/gpt-oss-20b","messages":[{"role":"user","content":"Explain an LLM gateway"}],"stream":true,"stream_options":{"include_usage":true}}'
 ```
 
 ```python
@@ -58,7 +58,7 @@ from openai import OpenAI
 
 client = OpenAI(base_url="http://localhost:3000/v1", api_key="demo")
 for event in client.chat.completions.create(
-    model="gpt-4o",
+    model="openai/gpt-oss-20b",
     messages=[{"role": "user", "content": "What is a token bucket?"}],
     stream=True,
     stream_options={"include_usage": True},
@@ -68,13 +68,23 @@ for event in client.chat.completions.create(
         print(event.choices[0].delta.content or "", end="", flush=True)
 ```
 
+## Groq without OpenAI or Anthropic billing
+
+Groq hosts the open-weight GPT-OSS 20B model. Its ID `openai/gpt-oss-20b` names the model publisher. Relay sends this route to `https://api.groq.com/openai/v1/chat/completions` using **only** `GROQ_API_KEY`. Groq applies its own plan limits and billing. Relay estimates cost using the [Groq catalog](https://console.groq.com/docs/models) at USD 0.17 per million input tokens and USD 0.36 per million output tokens. The actual bill depends on the account.
+
+1. For hosted inference, create a [Groq API key](https://console.groq.com/keys). Run `./configure` and set `GROQ_API_KEY` in the gateway's private `.env`. You can also set `GEMINI_API_KEY`.
+2. New Compose configurations set `RELAY_DISABLED_PROVIDERS=OpenAI,Anthropic`. Add this line to an existing `.env` to opt out even when credentials are present. A disabled provider is excluded from model discovery, direct requests and fallback. A client still requesting `gpt-4o` or Claude receives HTTP 400. Select `openai/gpt-oss-20b` or another enabled model in the client.
+3. Start the regular Compose stack below. Use [the private Ollama bundle](#private-self-hosting-with-ollama) for local inference without a cloud API key. It deliberately disables every hosted route.
+
+An enabled Groq request can fall back to another enabled provider after a timeout or a 429 before output starts. Send `X-Relay-Fallback: false` to keep the request on Groq alone. To opt back into a disabled provider, remove its name from the list, supply its key and recreate the gateway.
+
 ## Live deployment with Docker Compose
 
 Requirements include Docker Compose v2, a POSIX shell and OpenSSL. Run these commands in the repository root. The configuration script creates a private `.env` without replacing existing credentials.
 
 ```sh
 ./configure
-# Edit .env and set OPENAI_API_KEY, ANTHROPIC_API_KEY or GEMINI_API_KEY.
+# Edit .env and set GROQ_API_KEY or GEMINI_API_KEY.
 docker compose up -d --build --wait
 docker compose logs -f gateway
 ```
@@ -103,13 +113,15 @@ Use `llama3.2` as the chat model for local generation. To ensure requests stay l
 
 ### Verify each route
 
-For a credentialed CI check, use [Check live providers](.github/workflows/providers.yml) from **Actions → Run workflow** on `main`. Store `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and/or `GEMINI_API_KEY` as GitHub Actions repository secrets. Choose one provider, OpenAI and Anthropic together, or all available providers. Only a manual run of this workflow sends commercial requests. It uses one synthetic question per configured route, no fallback or cache, and a fresh team with a USD 0.05 gateway budget per run. The summary reports token counts and catalog cost, omitting generated text. Use provider billing controls for account-wide limits. Rerunning the workflow can incur new charges.
+For a credentialed CI check, use [Check live providers](.github/workflows/providers.yml) from **Actions → Run workflow** on `main`. Store `GROQ_API_KEY` or `GEMINI_API_KEY` under GitHub Actions repository secrets. Choose **Groq**, **Gemini** or **available** to check both when configured. The workflow has no references to OpenAI or Anthropic secrets. GitHub secrets apply only to CI. A self-hosted server needs its own private configuration.
+
+Only a manual run of this workflow sends hosted requests. It uses one synthetic question per configured route, a 512-token output cap, no fallback or cache, and a fresh team with a USD 0.05 gateway budget per run. The summary reports token counts and catalog cost, omitting generated text. Use provider billing controls for account-wide limits. Rerunning the workflow can incur new charges.
 
 Export a team key as `RELAY_KEY` in a private shell. The [smoke test](scripts/smoke.py) disables fallback, checks the actual model, parses SSE and requires content, token usage and a terminal frame. With `--cache` it repeats the call and requires an identical cached answer. Use configured model IDs only. Calling commercial models may incur charges.
 
 ```sh
 python3 scripts/smoke.py --model llama3.2 --cache
-python3 scripts/smoke.py --require-live --model gpt-4o-mini --model claude-sonnet-4-6
+python3 scripts/smoke.py --require-live --model openai/gpt-oss-20b --max-tokens 512
 python3 scripts/smoke.py --require-live --model gemini-3.5-flash-lite --max-tokens 512
 ```
 
@@ -158,7 +170,8 @@ Open Grafana at **http://localhost:3100** with `admin` and the generated `GRAFAN
 | `RELAY_TEAMS` | JSON array of unique team names and secret keys. Each budget is monthly USD and each rpm value is a per-minute refill rate and burst capacity. |
 | `INR_PER_USD` | Fixed INR display conversion, initially 85. Update to your accounting rate. |
 | `RELAY_MODELS` | Optional JSON price catalog with model ID, provider, input and output USD per million tokens. See [defaults](src/main/java/dev/relay/Settings.java). Verify rates and model availability before use. |
-| `OPENAI_URL`, `ANTHROPIC_URL`, `GEMINI_URL`, `OLLAMA_URL` | Trusted service roots without API paths. Provider-specific keys use the corresponding `_API_KEY` suffix. |
+| `RELAY_DISABLED_PROVIDERS` | Comma-separated provider names to disable. New `./configure` files skip OpenAI and Anthropic. Unset or empty leaves every configured provider eligible. |
+| `GROQ_URL`, `OPENAI_URL`, `ANTHROPIC_URL`, `GEMINI_URL`, `OLLAMA_URL` | Trusted service roots without API paths. Provider-specific keys use the corresponding `_API_KEY` suffix. |
 | `EMBED_URL`, `EMBED_MODEL` | Ollama root and embedding model for pgvector. Defaults to the Ollama chat root and `nomic-embed-text`. |
 | `UPSTREAM_TIMEOUT_MS` | Per-attempt response deadline including streaming, default 60000. |
 | `FALLBACK_PROVIDERS` | Comma-separated allowlist of provider names. Routes are ranked by health, then catalog order. |
@@ -169,7 +182,7 @@ Example additions to `.env` follow. Replace all illustrative keys with unique ra
 
 ```dotenv
 RELAY_TEAMS='[{"name":"Engineering","key":"replace-with-a-random-team-secret","budget":150,"rpm":120},{"name":"Support","key":"replace-with-another-random-secret","budget":80,"rpm":60}]'
-RELAY_MODELS='[{"id":"gpt-4o","provider":"OpenAI","input":2.5,"output":10},{"id":"claude-sonnet-4-6","provider":"Anthropic","input":3,"output":15}]'
+RELAY_MODELS='[{"id":"openai/gpt-oss-20b","provider":"Groq","input":0.17,"output":0.36},{"id":"gemini-3.5-flash-lite","provider":"Gemini","input":0.3,"output":2.5}]'
 ```
 
 Recreate the gateway after changing server settings. Keep team names stable because they identify accounting and cache partitions. Changing the password in `.env` alone does not rotate an existing PostgreSQL role.
@@ -258,7 +271,7 @@ For hot reload, start the gateway with `PORT=3100` and run `npm run dev` in `con
 
 `mvn test` runs unit tests and Docker-backed integration checks. Testcontainers starts pgvector, Redis and a native Kafka broker. The provider and embedding endpoints are local HTTP fixtures. No paid key is required. Docker-backed tests are skipped if Docker is unavailable. Use `mvn -Dtest=CoreTest,TransportTest test` for the tests that run without Docker.
 
-The [verification suite](.github/workflows/verify.yml) includes **14 Java unit and transport tests, 16 Docker-backed tests and 12 Python verification tests**. Coverage includes HTTP completion while analytics is blocked, eventual log persistence, live route verification, early token delivery, long Unicode frames, terminal frame ordering, chunked input limits, fallback, native provider translation, Redis admission, script cache recovery without duplicate charges, redaction, cache reuse, access control and monitoring.
+The [verification suite](.github/workflows/verify.yml) includes **17 Java unit and transport tests, 17 Docker-backed tests and 12 Python verification tests**. Coverage includes HTTP completion while analytics is blocked, eventual log persistence, live route verification, early token delivery, long Unicode frames, terminal frame ordering, chunked input limits, fallback, native provider translation, Redis admission, script cache recovery without duplicate charges, redaction, cache reuse, access control and monitoring.
 
 The [transport tests](src/test/java/dev/relay/TransportTest.java) exercise an upstream stall after the first token, a provider that holds its socket open after `[DONE]`, and a redirect that must never replay a request. The HTTPS test uses the JDK's `keytool` to generate a temporary one-day certificate. It first verifies rejection of the untrusted server and then streams successfully with the test trust store. The test restores the JVM's default TLS context. No external API key is involved.
 

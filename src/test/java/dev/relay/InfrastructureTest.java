@@ -94,6 +94,20 @@ class InfrastructureTest {
             if (path.equals("/v1/chat/completions") && body.contains("retry")) {
               code = 429;
               result = "overloaded";
+            } else if (path.equals("/openai/v1/chat/completions")) {
+              if (!"Bearer fixture-groq".equals(e.getRequestHeaders().getFirst("Authorization")))
+                code = 401;
+              result =
+                  """
+                  data: {"choices":[{"delta":{"reasoning":"private reasoning"}}]}
+
+                  data: {"choices":[{"delta":{"content":"Paris"},"finish_reason":"stop"}]}
+
+                  data: {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":5}}
+
+                  data: [DONE]
+
+                  """;
             } else if (path.equals("/v1/messages"))
               result =
                   """
@@ -167,10 +181,12 @@ class InfrastructureTest {
                 "--UPSTREAM_TIMEOUT_MS=" + timeout,
                 "--OPENAI_URL=" + (provider == null ? upstream : provider),
                 "--ANTHROPIC_URL=" + upstream,
+                "--GROQ_URL=" + upstream,
                 "--GEMINI_URL=" + upstream,
                 "--OLLAMA_URL=" + upstream,
                 "--OPENAI_API_KEY=test",
                 "--ANTHROPIC_API_KEY=test",
+                "--GROQ_API_KEY=fixture-groq",
                 "--GEMINI_API_KEY=test",
                 "--EMBED_URL=" + upstream);
     url = "http://localhost:" + ((WebServerApplicationContext) context).getWebServer().getPort();
@@ -369,6 +385,31 @@ class InfrastructureTest {
             && !res.body().contains("backup")
             && !res.body().contains("[DONE]"),
         res.body());
+  }
+
+  @Test
+  void groqStreamsThroughTheGatewayWithExactUsageAndProviderPricing() throws Exception {
+    var model = "openai/gpt-oss-20b";
+    var response = call(model, "Groq fixture", true);
+    assertEquals(200, response.statusCode());
+    assertEquals(model, response.headers().firstValue("X-Relay-Model").orElseThrow());
+    var sent = JSON.readTree(lastBody.get());
+    assertEquals(model, sent.path("model").asString());
+    assertEquals(512, sent.path("max_completion_tokens").asInt());
+    assertFalse(sent.has("max_tokens"));
+    assertTrue(sent.at("/stream_options/include_usage").asBoolean());
+    assertFalse(sent.path("include_reasoning").asBoolean(true));
+    assertFalse(response.body().contains("private reasoning"));
+    var frames = response.body().lines().filter(s -> !s.isBlank()).toList();
+    assertEquals(4, frames.size());
+    assertEquals(
+        "Paris",
+        JSON.readTree(frames.getFirst().substring(6)).at("/choices/0/delta/content").asString());
+    var usage = JSON.readTree(frames.get(2).substring(6));
+    assertEquals(13, usage.at("/usage/total_tokens").asInt());
+    assertEquals(0.00000316, usage.at("/relay/cost_usd").asDouble(), 1e-12);
+    assertFalse(usage.at("/relay/estimated").asBoolean(true));
+    assertEquals("data: [DONE]", frames.getLast());
   }
 
   @Test
