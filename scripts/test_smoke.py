@@ -6,6 +6,7 @@ import runpy
 import subprocess
 import sys
 import unittest
+import urllib.error
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -75,6 +76,16 @@ class LiveCheck(unittest.TestCase):
         self.assertIn("12 tokens", summary)
         self.assertEqual(512, json.loads(self.open.call_args.args[0].data)["max_tokens"])
         self.assertEqual(2, self.open.call_count)
+
+    def test_error_reports_only_known_categories(self):
+        def report(message):
+            body = json.dumps({"error": {"message": message}}).encode()
+            error = urllib.error.HTTPError("http://localhost", 429, "", {}, io.BytesIO(body))
+            return smoke.http_failure(error)
+        self.assertEqual("Relay returned HTTP 429 (insufficient_quota)",
+                         report("Provider returned 429 (insufficient_quota)"))
+        self.assertEqual("Relay returned HTTP 429", report("private message"))
+        self.assertEqual("Relay returned HTTP 429", report("Provider returned 429 (private)"))
 
     def test_disables_fallback_and_cache(self):
         self.open.side_effect = [catalog(), completion()]

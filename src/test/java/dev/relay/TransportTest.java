@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
@@ -116,6 +117,54 @@ class TransportTest {
     assertEquals(504, failure.status);
     assertEquals("first", text.toString());
     assertEquals(1, received.get());
+  }
+
+  @Test
+  void quotaRejectionDisclosesOnlyAStableCategory() {
+    server.createContext(
+        "/",
+        exchange -> {
+          exchange.getRequestBody().readAllBytes();
+          var body =
+              """
+              {"error":{"message":"private prompt and account","code":"insufficient_quota"}}
+              """
+                  .getBytes(UTF_8);
+          exchange.sendResponseHeaders(429, body.length);
+          try (var out = exchange.getResponseBody()) {
+            out.write(body);
+          }
+        });
+    start(5000);
+    var failure =
+        assertThrows(
+            Failure.class,
+            () -> provider.stream(model, input, new Providers.Usage(), ignored -> {}));
+    assertEquals(429, failure.status);
+    assertEquals("Provider returned 429 (insufficient_quota)", failure.getMessage());
+  }
+
+  @Test
+  void rejectionBodyIsBoundedAndNeverReflected() {
+    String credits =
+        """
+        {"error":{"type":"invalid_request_error","message":"Your credit balance is too low to access this API. Private details."}}
+        """;
+    assertEquals(
+        " (insufficient_credits)",
+        Providers.rejectionCategory(400, new ByteArrayInputStream(credits.getBytes(UTF_8))));
+    String rate =
+        """
+        {"error":{"code":"rate_limit_exceeded"}}
+        """;
+    assertEquals(
+        " (rate_limit_exceeded)",
+        Providers.rejectionCategory(429, new ByteArrayInputStream(rate.getBytes(UTF_8))));
+    for (String invalid :
+        List.of("not json", "{\"error\":{\"code\":\"private\"}}", credits + " ".repeat(8192))) {
+      assertEquals(
+          "", Providers.rejectionCategory(400, new ByteArrayInputStream(invalid.getBytes(UTF_8))));
+    }
   }
 
   @Test

@@ -15,6 +15,20 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def http_failure(error):
+    # Even a remote gateway can send arbitrary HTML, JSON or sensitive identifiers.
+    status = f"Relay returned HTTP {error.code}"
+    try:
+        message = json.loads(error.read(8192))["error"]["message"]
+    except (OSError, KeyError, TypeError, ValueError, RecursionError):
+        return status
+    for category in ("insufficient_credits", "insufficient_quota", "rate_limit_exceeded",
+                     "billing_error", "unsupported_parameter", "invalid_request"):
+        if message == f"Provider returned {error.code} ({category})":
+            return f"{status} ({category})"
+    return status
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://127.0.0.1:3000")
@@ -115,6 +129,6 @@ if __name__ == "__main__":
     try:
         main()
     except urllib.error.HTTPError as error:
-        sys.exit(f"Relay returned HTTP {error.code} for {error.url}")
+        sys.exit(http_failure(error))
     except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as error:
         sys.exit(f"Relay verification failed: {error}")

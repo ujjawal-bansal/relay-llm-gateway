@@ -228,9 +228,9 @@ class Providers {
         http.send(build(model, q), HttpResponse.BodyHandlers.ofInputStream());
     try (InputStream stream = res.body()) {
       int status = res.statusCode();
-      if (status != 200)
-        throw new Failure(
-            status == 408 ? 504 : status >= 400 ? status : 502, "Provider returned " + status);
+      long remaining = Math.max(0, deadline - System.nanoTime());
+      // An upstream rejection must not block fallback on an unfinished error body.
+      if (status != 200) remaining = Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(500));
       var timer =
           timeouts.schedule(
               () -> {
@@ -239,9 +239,13 @@ class Providers {
                 } catch (IOException ignored) {
                 }
               },
-              Math.max(0, deadline - System.nanoTime()),
+              remaining,
               TimeUnit.NANOSECONDS);
       try {
+        if (status != 200) {
+          String message = "Provider returned " + status + rejectionCategory(status, stream);
+          throw new Failure(status == 408 ? 504 : status >= 400 ? status : 502, message);
+        }
         // Most provider frames are short. A smaller initial character buffer
         // also handles long lines while reducing memory held by idle streams.
         var reader =
@@ -266,6 +270,34 @@ class Providers {
         timer.cancel(false);
       }
     }
+  }
+
+  // Never send a provider's raw error, request ID, key fragment or prompt to logs or clients.
+  // Return only a fixed category. Unknown, incomplete or oversized responses keep the HTTP status.
+  static String rejectionCategory(int status, InputStream stream) {
+    if (status != 400 && status != 429) return "";
+    try {
+      byte[] body = stream.readNBytes(8193);
+      if (body.length > 8192) return "";
+      JsonNode error = JSON.readTree(body).path("error");
+      String code = error.path("code").asString("");
+      String type = error.path("type").asString("");
+      String message = error.path("message").asString("").toLowerCase(Locale.ROOT);
+      if (code.equals("insufficient_quota") || type.equals("insufficient_quota"))
+        return " (insufficient_quota)";
+      if (message.contains("credit balance is too low") || message.contains("insufficient credits"))
+        return " (insufficient_credits)";
+      if (type.equals("billing_error") || code.equals("billing_hard_limit_reached"))
+        return " (billing_error)";
+      if (code.equals("rate_limit_exceeded") || type.equals("rate_limit_error"))
+        return " (rate_limit_exceeded)";
+      if (code.equals("unsupported_parameter") || message.contains("not supported for this model"))
+        return " (unsupported_parameter)";
+      if (type.equals("invalid_request_error")) return " (invalid_request)";
+    } catch (IOException | RuntimeException ignored) {
+      // The response status stays authoritative when the body cannot be read.
+    }
+    return "";
   }
 
   static void decode(String provider, JsonNode node, Usage u, Consumer<String> send) {
