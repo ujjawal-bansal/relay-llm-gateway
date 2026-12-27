@@ -18,7 +18,7 @@ class Settings {
       """
       [{"id":"gpt-4o","provider":"OpenAI","input":2.5,"output":10},
        {"id":"claude-sonnet-4-6","provider":"Anthropic","input":3,"output":15},
-       {"id":"gemini-2.5-flash","provider":"Gemini","input":0.3,"output":2.5},
+       {"id":"gemini-3.5-flash-lite","provider":"Gemini","input":0.3,"output":2.5},
        {"id":"llama3.2","provider":"Ollama","input":0,"output":0},
        {"id":"gpt-4o-mini","provider":"OpenAI","input":0.15,"output":0.6}]
       """;

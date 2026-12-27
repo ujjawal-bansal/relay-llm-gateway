@@ -107,12 +107,13 @@ Export a team key as `RELAY_KEY` in a private shell. The [smoke test](scripts/sm
 
 ```sh
 python3 scripts/smoke.py --model llama3.2 --cache
-python3 scripts/smoke.py --require-live --model gpt-4o --model claude-sonnet-4-6 --model gemini-2.5-flash
+python3 scripts/smoke.py --require-live --model gpt-4o-mini --model claude-sonnet-4-6
+python3 scripts/smoke.py --require-live --model gemini-3.5-flash-lite --max-tokens 512
 ```
 
 Use `--require-live` to check authenticated gateway mode and every requested model before sending a prompt. It then makes one uncached call per model, requires the requested route and rejects estimated usage. The gateway reports its mode in the `X-Relay-Mode` response header. A configured test endpoint can also return usage, so verify upstream URLs before treating a run as evidence of commercial service access. Run the cache check separately.
 
-The latest live JAR check passed with a cache bypass, a miss and a hit against local Ollama. PostgreSQL persisted all three completions. The original Compose check used `smollm2:135m-instruct-q4_K_M` and `all-minilm` on CPU. A short question returned seven content deltas and 48 total tokens. The PostgreSQL log showed 10,128 ms on the miss and 504 ms when the repeat returned the same answer from pgvector. These are two observations on a shared machine. OpenAI, Anthropic and Gemini were exercised with local HTTP fixtures. Live calls to those providers still need credentials.
+The latest live JAR check passed with a cache bypass, a miss and a hit against local Ollama. PostgreSQL persisted all three completions. The original Compose check used `smollm2:135m-instruct-q4_K_M` and `all-minilm` on CPU. A short question returned seven content deltas and 48 total tokens. The PostgreSQL log showed 10,128 ms on the miss and 504 ms when the repeat returned the same answer from pgvector. These are two observations on a shared machine. OpenAI, Anthropic and Gemini also have HTTP fixture coverage. The default Gemini route uses [Google’s recommended replacement for 2.5 Flash](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2.5-flash-models) with [standard text pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite).
 
 For the same small CPU model, set these three values in `.env`. This example replaces the model catalog with one local route. It records zero provider fees and excludes the hardware cost.
 

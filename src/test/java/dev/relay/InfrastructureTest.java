@@ -323,7 +323,7 @@ class InfrastructureTest {
 
   @Test
   void systemMessagesConvertedForBothNativeProviders() throws Exception {
-    for (var model : List.of("claude-sonnet-4-6", "gemini-2.5-flash")) {
+    for (var model : List.of("claude-sonnet-4-6", "gemini-3.5-flash-lite")) {
       String payload =
           JSON.writeValueAsString(
               Map.of(
@@ -373,7 +373,7 @@ class InfrastructureTest {
 
   @Test
   void nativeFormats() throws Exception {
-    var gem = JSON.readTree(call("gemini-2.5-flash", "test", false).body());
+    var gem = JSON.readTree(call("gemini-3.5-flash-lite", "test", false).body());
     assertEquals(13, gem.at("/usage/total_tokens").asInt());
     assertEquals("gemini", gem.at("/choices/0/message/content").asString());
     assertTrue(call("llama3.2", "test", true).body().contains("ollama"));

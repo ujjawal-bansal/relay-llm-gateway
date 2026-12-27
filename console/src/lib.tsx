@@ -91,7 +91,7 @@ export const modelName = (id: string) =>
     ({
       'gpt-4o': 'GPT-4o',
       'claude-sonnet-4-6': 'Claude Sonnet 4.6',
-      'gemini-2.5-flash': 'Gemini 2.5 Flash',
+      'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite',
       'gpt-4o-mini': 'GPT-4o mini',
       'llama3.2': 'Llama 3.2',
     }) as Record<string, string>

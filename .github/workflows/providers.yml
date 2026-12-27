@@ -56,7 +56,7 @@ jobs:
             case "$provider" in
               OpenAI) echo gpt-4o-mini ;;
               Anthropic) echo claude-sonnet-4-6 ;;
-              Gemini) echo gemini-2.5-flash ;;
+              Gemini) echo gemini-3.5-flash-lite ;;
             esac >> "$models"
           done
           if [[ ! -s "$models" ]]; then
