@@ -1,7 +1,14 @@
-package dev.relay;
+package dev.relay.service;
 
-import static dev.relay.Settings.JSON;
+import static dev.relay.config.Settings.JSON;
 
+import dev.relay.config.Settings;
+import dev.relay.model.ClientGone;
+import dev.relay.model.Failure;
+import dev.relay.model.Message;
+import dev.relay.model.Model;
+import dev.relay.model.Query;
+import dev.relay.model.Route;
 import io.github.resilience4j.circuitbreaker.*;
 import jakarta.annotation.PreDestroy;
 import java.io.*;
@@ -13,11 +20,11 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
-@Component
-class Providers {
+@Service
+public class Providers {
   final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
   private final ScheduledThreadPoolExecutor timeouts =
       new ScheduledThreadPoolExecutor(2, Thread.ofVirtual().factory());
@@ -47,7 +54,7 @@ class Providers {
     http.shutdownNow();
   }
 
-  CircuitBreaker breaker(Model m) {
+  public CircuitBreaker breaker(Model m) {
     return breakers.computeIfAbsent(
         m.provider(),
         p ->
@@ -66,7 +73,7 @@ class Providers {
     return health.computeIfAbsent(m.provider(), p -> new AtomicInteger(100));
   }
 
-  List<Route> routes() {
+  public List<Route> routes() {
     return settings.models.stream()
         .map(m -> new Route(m, settings.enabled(m), health(m).get(), breaker(m).getState().name()))
         .toList();
@@ -98,8 +105,6 @@ class Providers {
       output = n.path(out).asInt(output);
     }
   }
-
-  static class ClientGone extends RuntimeException {}
 
   void stream(Model m, Query q, Usage usage, Consumer<String> send) {
     var cb = breaker(m);

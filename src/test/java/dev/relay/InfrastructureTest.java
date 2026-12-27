@@ -1,10 +1,23 @@
 package dev.relay;
 
-import static dev.relay.Settings.JSON;
+import static dev.relay.config.Settings.JSON;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.sun.net.httpserver.HttpServer;
+import dev.relay.config.Settings;
+import dev.relay.model.Entry;
+import dev.relay.model.Failure;
+import dev.relay.model.Message;
+import dev.relay.model.Team;
+import dev.relay.repository.Database;
+import dev.relay.repository.LimitRepository;
+import dev.relay.repository.RequestRepository;
+import dev.relay.service.ConsoleService;
+import dev.relay.service.Ingestion;
+import dev.relay.service.Limits;
+import dev.relay.service.Providers;
+import dev.relay.service.RequestLog;
 import java.net.*;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
@@ -271,7 +284,7 @@ class InfrastructureTest {
       }
     }
     var id = response.headers().firstValue("X-Request-Id").orElseThrow();
-    var db = context.getBean(Store.class).db;
+    var db = context.getBean(Database.class).jdbc();
     await()
         .atMost(25, TimeUnit.SECONDS)
         .until(
@@ -467,13 +480,13 @@ class InfrastructureTest {
     assertTrue(res.body().contains("test@example.org"));
     assertFalse(lastBody.get().contains("test@example.org"));
     String id = res.headers().firstValue("X-Request-Id").orElseThrow();
-    Store store = context.getBean(Store.class);
+    RequestRepository store = context.getBean(RequestRepository.class);
+    var db = context.getBean(Database.class).jdbc();
     await()
         .atMost(25, TimeUnit.SECONDS)
         .until(
             () ->
-                store.db.queryForObject(
-                        "SELECT count(*) FROM requests WHERE id=?", Integer.class, id)
+                db.queryForObject("SELECT count(*) FROM requests WHERE id=?", Integer.class, id)
                     == 1);
     Entry saved =
         store.logs(0, Long.MAX_VALUE, "Test", "", "", 100, 0).stream()
@@ -483,13 +496,14 @@ class InfrastructureTest {
     assertFalse(saved.toString().contains("test@example.org"));
     assertEquals(1, saved.redactions());
     assertEquals(4950, saved.cost());
-    assertNotNull(context.getBean(Console.class).stats(24, "Test"));
+    assertNotNull(context.getBean(ConsoleService.class).stats(24, "Test"));
   }
 
   @Test
   void concurrentRedisLimitsAcrossClients() throws Exception {
     var first = context.getBean(Limits.class);
-    var second = new Limits(context.getBean(Settings.class));
+    var redisClient = new LimitRepository(context.getBean(Settings.class));
+    var second = new Limits(redisClient);
     var team = new Team("Parallel", "unused", 1, 5);
     var accepted = new AtomicInteger();
     var rate = new AtomicInteger();
@@ -511,7 +525,7 @@ class InfrastructureTest {
             });
       }
     } finally {
-      second.close();
+      redisClient.close();
     }
     assertEquals(5, rate.get());
     assertEquals(10, accepted.get());

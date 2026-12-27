@@ -1,7 +1,10 @@
-package dev.relay;
+package dev.relay.controller;
 
-import static dev.relay.Settings.JSON;
+import static dev.relay.config.Settings.JSON;
 
+import dev.relay.model.Entry;
+import dev.relay.service.AccessService;
+import dev.relay.service.LiveUpdates;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.*;
@@ -14,10 +17,10 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 
 @Configuration
 @EnableWebSocket
-class LiveFeed extends TextWebSocketHandler implements WebSocketConfigurer {
-  private final ConsoleAuth auth;
+class LiveFeed extends TextWebSocketHandler implements WebSocketConfigurer, LiveUpdates {
+  private final AccessService auth;
 
-  LiveFeed(ConsoleAuth auth) {
+  LiveFeed(AccessService auth) {
     this.auth = auth;
   }
 
@@ -57,14 +60,15 @@ class LiveFeed extends TextWebSocketHandler implements WebSocketConfigurer {
     sessions.remove(session.getId());
   }
 
-  void publish(Entry e) {
+  @Override
+  public void publish(Entry e) {
     if (sessions.isEmpty()) return;
     TextMessage message = new TextMessage(JSON.writeValueAsString(e));
     for (var session : sessions.values())
       Thread.startVirtualThread(
           () -> {
             try {
-              if (!auth.valid((ConsoleAuth.Identity) session.getAttributes().get("identity"))) {
+              if (!auth.valid((AccessService.Identity) session.getAttributes().get("identity"))) {
                 session.close();
                 return;
               }

@@ -1,30 +1,58 @@
-package dev.relay;
+package dev.relay.service;
 
+import dev.relay.config.Settings;
+import dev.relay.model.Entry;
+import dev.relay.model.Failure;
+import dev.relay.model.Model;
+import dev.relay.repository.RequestRepository;
+import java.time.*;
 import java.util.*;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Service;
 
-@RestController
-@RequestMapping("/console")
-class Console {
+@Service
+public class ConsoleService {
   private final Settings cfg;
-  private final Store store;
+  private final RequestRepository requests;
+  private final PromptService prompts;
   private final Providers providers;
   private final Limits limits;
+  private final SemanticCache cache;
 
-  Console(Settings cfg, Store store, Providers providers, Limits limits) {
+  ConsoleService(
+      Settings cfg,
+      RequestRepository requests,
+      PromptService prompts,
+      Providers providers,
+      Limits limits,
+      SemanticCache cache) {
     this.cfg = cfg;
-    this.store = store;
+    this.requests = requests;
+    this.prompts = prompts;
     this.providers = providers;
     this.limits = limits;
+    this.cache = cache;
   }
 
-  @GetMapping("/config")
-  Object config(@RequestAttribute ConsoleAuth.Identity identity) {
+  public void threshold(double value) {
+    cache.threshold(value);
+  }
+
+  private long monthlySavings() {
+    long from =
+        YearMonth.now(ZoneOffset.UTC)
+            .atDay(1)
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli();
+    return requests.savingsSince(from);
+  }
+
+  public Object config(AccessService.Identity identity) {
     return Map.of(
         "role",
         identity.role(),
         "monthlySavings",
-        store.monthlySavings(),
+        monthlySavings(),
         "demo",
         cfg.demo,
         "fx",
@@ -32,7 +60,7 @@ class Console {
         "models",
         providers.routes(),
         "threshold",
-        store.threshold(),
+        cache.threshold(),
         "teams",
         cfg.teams.stream()
             .map(
@@ -48,37 +76,9 @@ class Console {
                         limits.spent(t)))
             .toList(),
         "prompts",
-        identity.role() == ConsoleAuth.Role.VIEWER ? List.of() : store.prompts(),
+        identity.role() == AccessService.Role.VIEWER ? List.of() : prompts.prompts(),
         "experiments",
-        identity.role() == ConsoleAuth.Role.VIEWER ? List.of() : store.experiments());
-  }
-
-  record Draft(String name, String body) {}
-
-  @PostMapping("/prompts")
-  Prompt create(@RequestBody Draft p) {
-    return store.create(p.name(), p.body());
-  }
-
-  @PostMapping("/experiments")
-  void test(@RequestBody Experiment e) {
-    if (e.control() < 1 || e.variant() < 1) throw new Failure(400, "Choose two versions");
-    store.test(e);
-  }
-
-  @PostMapping("/threshold")
-  void threshold(@RequestBody Map<String, Double> body) {
-    store.threshold(body.getOrDefault("value", 0d));
-  }
-
-  @PostMapping("/rate")
-  void rate(@RequestBody Rating r) {
-    store.rate(r, "");
-  }
-
-  @GetMapping("/rating")
-  Object rating(@RequestParam String id) {
-    return Optional.ofNullable(store.rating(id)).orElse(0);
+        identity.role() == AccessService.Role.VIEWER ? List.of() : prompts.experiments());
   }
 
   private long window(int hours) {
@@ -86,16 +86,10 @@ class Console {
     return hours * 3600000L;
   }
 
-  @GetMapping("/logs")
-  List<Entry> logs(
-      @RequestParam(defaultValue = "24") int hours,
-      @RequestParam(defaultValue = "") String team,
-      @RequestParam(defaultValue = "") String model,
-      @RequestParam(defaultValue = "") String filter,
-      @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "") Long before) {
+  public List<Entry> logs(
+      int hours, String team, String model, String filter, int page, Long before) {
     long end = before == null ? System.currentTimeMillis() + 1 : before;
-    return store.logs(
+    return requests.logs(
         end - window(hours), end, team, model, filter, 26, Math.clamp(page, 0, 1000000) * 25);
   }
 
@@ -112,7 +106,7 @@ class Console {
         wrong,
         reviewed;
 
-    void add(Store.Metric m) {
+    void add(RequestRepository.Metric m) {
       count++;
       cost += m.cost();
       latency += m.latency();
@@ -138,7 +132,7 @@ class Console {
     public long time, p50, p99;
     public Map<String, Integer> providers = new HashMap<>();
 
-    void record(Store.Metric m, String provider) {
+    void record(RequestRepository.Metric m, String provider) {
       add(m);
       providers.merge(provider, 1, Integer::sum);
       histogram.merge(m.latency(), 1, Integer::sum);
@@ -154,9 +148,7 @@ class Console {
     }
   }
 
-  @GetMapping("/stats")
-  Object stats(
-      @RequestParam(defaultValue = "24") int hours, @RequestParam(defaultValue = "") String team) {
+  public Object stats(int hours, String team) {
     long end = System.currentTimeMillis() + 1, span = window(hours), start = end - span;
     int n = hours == 720 ? 30 : hours == 168 ? 42 : hours == 1 ? 30 : 48;
     long interval = span / n;
@@ -173,7 +165,7 @@ class Console {
     Map<String, Totals> models = new HashMap<>(),
         teams = new HashMap<>(),
         prompts = new HashMap<>();
-    store.scan(
+    requests.scan(
         start - span,
         team,
         m -> {

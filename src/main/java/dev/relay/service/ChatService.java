@@ -1,27 +1,33 @@
-package dev.relay;
+package dev.relay.service;
 
-import static dev.relay.Settings.JSON;
-
-import jakarta.servlet.http.*;
-import java.io.*;
+import dev.relay.config.Settings;
+import dev.relay.model.ClientGone;
+import dev.relay.model.Entry;
+import dev.relay.model.Failure;
+import dev.relay.model.Match;
+import dev.relay.model.Message;
+import dev.relay.model.Model;
+import dev.relay.model.Prompt;
+import dev.relay.model.Query;
+import dev.relay.model.Team;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
-@RestController
-class Gateway {
+@Service
+public class ChatService {
   private final Metrics metrics;
   private final Settings cfg;
-  private final Store store;
+  private final PromptService prompts;
   private final Providers providers;
   private final SemanticCache cache;
   private final Limits limits;
   private final RequestLog ingestion;
 
-  Gateway(
+  ChatService(
       Settings cfg,
-      Store store,
+      PromptService prompts,
       Providers providers,
       SemanticCache cache,
       Limits limits,
@@ -29,15 +35,14 @@ class Gateway {
       Metrics metrics) {
     this.metrics = metrics;
     this.cfg = cfg;
-    this.store = store;
+    this.prompts = prompts;
     this.providers = providers;
     this.cache = cache;
     this.limits = limits;
     this.ingestion = ingestion;
   }
 
-  @GetMapping("/v1/models")
-  Object models() {
+  public Object models() {
     return Map.of(
         "object",
         "list",
@@ -50,29 +55,8 @@ class Gateway {
             .toList());
   }
 
-  @PostMapping("/v1/ratings")
-  void vote(@RequestBody Rating r, @RequestAttribute Team team) {
-    store.rate(r, team.name());
-  }
-
-  @PostMapping({"/v1/chat/completions", "/console/run"})
-  void handle(HttpServletRequest request, HttpServletResponse response) throws IOException {
-    int length = request.getContentLength();
-    if (length > 256000) throw new Failure(413, "Request too large");
-    // The servlet input stream ends at the request boundary. Avoid reserving a
-    // large scratch buffer for small requests, but still cap chunked bodies.
-    byte[] bytes = request.getInputStream().readNBytes(length < 0 ? 256001 : length);
-    if (bytes.length > 256000) throw new Failure(413, "Request too large");
-    JsonNode body;
-    try {
-      body = JSON.readTree(bytes);
-    } catch (Exception e) {
-      throw new Failure(400, "Malformed JSON");
-    }
-    if (body == null || !body.isObject()) throw new Failure(400, "Expected a JSON object");
-    Team team = (Team) request.getAttribute("team");
-    if (team == null && !"/console/run".equals(request.getServletPath()))
-      throw new Failure(401, "Invalid key");
+  public void complete(
+      Team team, JsonNode body, boolean cacheRequested, boolean fallback, ChatOutput output) {
     if (team == null) team = cfg.team(body.path("team").asString(""));
     Model model = cfg.model(body.path("model").asString(""));
     if (!cfg.enabled(model)) throw new Failure(400, "Provider is not configured");
@@ -85,32 +69,25 @@ class Gateway {
             model,
             query,
             privacy,
-            response,
+            output,
             id,
             body.path("stream").asBoolean(false),
             body.path("stream_options").path("include_usage").asBoolean(false));
     if (call.stream) metrics.begin();
     try {
-      boolean useCache =
-          "true".equalsIgnoreCase(request.getHeader("X-Relay-Cache")) && privacy.count() == 0;
-      boolean fallback = !"false".equalsIgnoreCase(request.getHeader("X-Relay-Fallback"));
+      boolean useCache = cacheRequested && privacy.count() == 0;
       call.run(useCache, fallback, body.path("user").asString(""));
       // Complete the HTTP body after settlement and cache writes. Kafka metadata
       // waits and the direct database fallback must not delay the client's EOF.
-      call.writer.close();
-    } catch (Providers.ClientGone e) {
+      output.close();
+    } catch (ClientGone e) {
       call.status = 499;
       call.reason = "Client disconnected";
     } catch (RuntimeException e) {
       var failure = e instanceof Failure f ? f : new Failure(503, "Gateway dependency unavailable");
       call.status = failure.status;
       call.reason = failure.getMessage();
-      if (!response.isCommitted()) Access.error(response, call.status, call.reason);
-      else if (call.stream) {
-        call.writer.write(
-            "data: " + JSON.writeValueAsString(Access.problem(call.status, call.reason)) + "\n\n");
-        call.writer.flush();
-      }
+      output.error(call.status, call.reason);
     } finally {
       Entry entry = call.entry();
       metrics.complete(entry, call.stream, call.model != call.requested);
@@ -150,7 +127,7 @@ class Gateway {
     int version = 0;
     if (!prompt.isEmpty()) {
       Prompt p =
-          store.resolve(
+          prompts.resolve(
               prompt, body.path("relay_version").asInt(0), body.path("user").asString(id));
       version = p.version();
       list.add(new Message("system", privacy.hide(p.body())));
@@ -174,8 +151,8 @@ class Gateway {
     Model model;
     final Query query;
     final Privacy privacy;
-    final HttpServletResponse response;
-    final PrintWriter writer;
+
+    final ChatOutput outputSink;
     final String id;
     final boolean stream, includeUsage;
     final long start = System.nanoTime(), created = System.currentTimeMillis() / 1000;
@@ -193,26 +170,21 @@ class Gateway {
         Model model,
         Query query,
         Privacy privacy,
-        HttpServletResponse res,
+        ChatOutput outputSink,
         String id,
         boolean stream,
-        boolean includeUsage)
-        throws IOException {
+        boolean includeUsage) {
       this.team = team;
       this.model = model;
       requested = model;
       this.query = query;
       this.privacy = privacy;
-      response = res;
+      this.outputSink = outputSink;
       this.id = id;
       this.stream = stream;
       this.includeUsage = includeUsage;
-      res.setCharacterEncoding("UTF-8");
-      res.setHeader("X-Request-Id", id);
-      res.setHeader("X-Relay-Prompt-Version", "" + query.version());
-      res.setHeader("X-Accel-Buffering", "no");
-      res.setContentType(stream ? "text/event-stream" : "application/json");
-      writer = res.getWriter();
+
+      outputSink.begin(id, created, query.version(), stream);
       inputBound =
           query.messages().stream()
                   .mapToInt(m -> m.content().getBytes(StandardCharsets.UTF_8).length + 32)
@@ -246,13 +218,13 @@ class Gateway {
         if (lookup.match() != null) score = lookup.match().score();
         outcome = lookup.hit() ? "hit" : "miss";
       }
-      response.setHeader("X-Relay-Cache", outcome);
+      outputSink.cache(outcome);
       if (lookup != null && lookup.hit()) {
         Match hit = lookup.match();
         input = hit.input();
         output = hit.output();
         saved = model.cost(input, output);
-        response.setHeader("X-Relay-Model", model.id());
+        outputSink.model(model.id());
         answer.append(hit.answer());
         if (stream) delta(hit.answer());
         finish();
@@ -261,13 +233,13 @@ class Gateway {
       List<Model> plan = providers.plan(model, fallback);
       for (Model next : plan) {
         model = next;
-        response.setHeader("X-Relay-Model", model.id());
+        outputSink.model(model.id());
         usage = new Providers.Usage();
         long amount = model.cost(inputBound, query.max());
         var hold = admit(!useCache && next == requested, amount);
         try {
           providers.stream(model, query, usage, this::receive);
-        } catch (Providers.ClientGone e) {
+        } catch (ClientGone e) {
           cost += hold.amount();
           throw e;
         } catch (Failure f) {
@@ -308,99 +280,23 @@ class Gateway {
     }
 
     private boolean firstFrame = true;
-    private String chunkPrefix;
 
     void delta(String text) {
       if (text.isEmpty()) return;
       if (firstFrame) {
         firstFrame = false;
         metrics.first(System.nanoTime() - start);
-        // IDs and model names are restricted to a safe ASCII alphabet. JSON-encode content
-        // independently.
-        chunkPrefix =
-            "{\"id\":\""
-                + id
-                + "\",\"object\":\"chat.completion.chunk\",\"created\":"
-                + created
-                + ",\"model\":\""
-                + model.id()
-                + "\",\"choices\":[{\"index\":0,\"delta\":{\"content\":";
       }
       double estimatedCost = outcome.equals("hit") ? 0 : (cost + model.cost(input, output)) / 1e9;
-      event(
-          chunkPrefix
-              + JSON.writeValueAsString(text)
-              + "},\"finish_reason\":null}],\"relay\":{\"estimated_tokens\":"
-              + (input + output)
-              + ",\"estimated_cost_usd\":"
-              + estimatedCost
-              + "}}");
+      outputSink.delta(text, input + output, estimatedCost);
     }
 
     void finish() {
-      var tokens =
-          Map.of(
-              "prompt_tokens", input, "completion_tokens", output, "total_tokens", input + output);
-      if (stream) {
-        delta(privacy.restore("", true));
-        // Leave every content delta individually flushed. The final metadata,
-        // optional usage and terminator are ready together and share one flush.
-        writeFrame(
-            JSON.writeValueAsString(
-                envelope(
-                    List.of(
-                        Map.of("index", 0, "delta", Map.of(), "finish_reason", usage.finish)))));
-        if (includeUsage) {
-          var finalChunk = envelope(List.of());
-          finalChunk.put("usage", tokens);
-          finalChunk.put("relay", billing());
-          writeFrame(JSON.writeValueAsString(finalChunk));
-        }
-        event("[DONE]");
-      } else {
-        var result =
-            envelope(
-                List.of(
-                    Map.of(
-                        "index",
-                        0,
-                        "message",
-                        new Message("assistant", privacy.restore(answer.toString(), true)),
-                        "finish_reason",
-                        usage.finish)));
-        result.put("usage", tokens);
-        result.put("relay", billing());
-        writer.write(JSON.writeValueAsString(result));
-        writer.flush();
-      }
-    }
-
-    Object billing() {
-      return Map.of("cost_usd", cost / 1e9, "estimated", estimated, "cache", outcome);
-    }
-
-    Map<String, Object> envelope(List<?> choices) {
-      return new LinkedHashMap<>(
-          Map.of(
-              "id",
-              id,
-              "object",
-              stream ? "chat.completion.chunk" : "chat.completion",
-              "created",
-              created,
-              "model",
-              model.id(),
-              "choices",
-              choices));
-    }
-
-    void writeFrame(String payload) {
-      writer.write("data: " + payload + "\n\n");
-    }
-
-    void event(String payload) {
-      writeFrame(payload);
-      if (writer.checkError()) throw new Providers.ClientGone();
+      if (stream) delta(privacy.restore("", true));
+      String text = stream ? "" : privacy.restore(answer.toString(), true);
+      outputSink.finish(
+          new ChatOutput.Result(text, usage.finish, input, output, cost, estimated, outcome),
+          includeUsage);
     }
 
     Entry entry() {

@@ -1,15 +1,17 @@
-package dev.relay;
+package dev.relay.repository;
 
+import dev.relay.config.Settings;
+import dev.relay.model.Team;
 import jakarta.annotation.PreDestroy;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Repository;
 import redis.clients.jedis.JedisPooled;
 import redis.clients.jedis.exceptions.JedisNoScriptException;
 
-@Component
-class Limits {
+@Repository
+public class LimitRepository {
   private static final String RATE_STEP =
       """
       local now = redis.call('TIME')
@@ -44,22 +46,16 @@ class Limits {
           return 1
           """;
 
-  Hold admit(Team t, long amount) {
+  public long admit(Team t, String key, long amount, long cap) {
     if (redis == null) {
-      check(t);
-      return reserve(t, amount);
+      if (!take(t)) return 0;
+      return reserve(key, amount, cap) ? 1 : -1;
     }
-    String key = key(t);
-    long cap = Math.round(t.budget() * 1e9);
-    long result =
-        (Long)
-            execute(
-                ADMIT,
-                List.of("relay:rate:" + t.name(), key),
-                List.of("" + t.rpm(), "" + amount, "" + cap));
-    if (result == 0) throw new Failure(429, "Rate limit exceeded");
-    if (result < 0) throw new Failure(402, "Monthly budget exceeded");
-    return new Hold(key, amount);
+    return (Long)
+        execute(
+            ADMIT,
+            List.of("relay:rate:" + t.name(), key),
+            List.of("" + t.rpm(), "" + amount, "" + cap));
   }
 
   private final JedisPooled redis;
@@ -67,7 +63,7 @@ class Limits {
   private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
   private final Map<String, Long> ledger = new HashMap<>();
 
-  Limits(Settings cfg) {
+  public LimitRepository(Settings cfg) {
     var pool =
         new org.apache.commons.pool2.impl.GenericObjectPoolConfig<redis.clients.jedis.Connection>();
     pool.setMaxTotal(16);
@@ -100,31 +96,30 @@ class Limits {
     }
   }
 
-  void loginAttempt(String ip) {
+  public long countLogin(String ip) {
     String script =
         """
         local count=redis.call('INCR',KEYS[1])
         if count==1 then redis.call('EXPIRE',KEYS[1],60) end
         return count
         """;
-    if ((Long) redis.eval(script, List.of("relay:login:" + ip), List.of()) > 12)
-      throw new Failure(429, "Too many login attempts. Try again in one minute");
+    return (Long) redis.eval(script, List.of("relay:login:" + ip), List.of());
   }
 
-  void registerSession(String id, String role, int ttl) {
+  public void registerSession(String id, String role, int ttl) {
     redis.setex("relay:session:" + id, ttl, role);
   }
 
-  boolean activeSession(String id, String role) {
+  public boolean activeSession(String id, String role) {
     return role.equals(redis.get("relay:session:" + id));
   }
 
-  void logout(String id) {
+  public void logout(String id) {
     redis.del("relay:session:" + id);
   }
 
   @PreDestroy
-  void close() {
+  public void close() {
     if (redis != null) redis.close();
   }
 
@@ -133,7 +128,7 @@ class Limits {
     long time;
   }
 
-  void check(Team team) {
+  public boolean take(Team team) {
     boolean ok;
     if (redis != null) {
       ok =
@@ -150,33 +145,27 @@ class Limits {
         if (ok) b.tokens--;
       }
     }
-    if (!ok) throw new Failure(429, "Rate limit exceeded");
+    return ok;
   }
 
-  private String key(Team team) {
-    return "relay:usage:" + YearMonth.now(ZoneOffset.UTC) + ":" + team.name();
-  }
-
-  long spent(Team team) {
+  public long spent(String key) {
     if (redis == null)
       synchronized (ledger) {
-        return ledger.getOrDefault(key(team), 0L);
+        return ledger.getOrDefault(key, 0L);
       }
-    String value = redis.get(key(team));
+    String value = redis.get(key);
     return value == null ? 0L : Long.parseLong(value);
   }
 
-  void seed(Team team, long cost) {
-    synchronized (ledger) {
-      ledger.merge(key(team), cost, Long::sum);
-    }
+  public void increment(String key, long cost) {
+    if (redis != null) redis.incrBy(key, cost);
+    else
+      synchronized (ledger) {
+        ledger.merge(key, cost, Long::sum);
+      }
   }
 
-  record Hold(String key, long amount) {}
-
-  Hold reserve(Team team, long amount) {
-    long cap = Math.round(team.budget() * 1e9);
-    String key = key(team);
+  public boolean reserve(String key, long amount, long cap) {
     boolean ok;
     if (redis != null) {
       ok = Long.valueOf(1).equals(execute(RESERVE, List.of(key), List.of("" + amount, "" + cap)));
@@ -185,18 +174,6 @@ class Limits {
         ok = ledger.getOrDefault(key, 0L) + amount <= cap;
         if (ok) ledger.merge(key, amount, Long::sum);
       }
-    if (!ok) throw new Failure(402, "Monthly budget exceeded");
-    return new Hold(key, amount);
-  }
-
-  // Use the original month even if a call spans midnight on the first.
-  void settle(Hold hold, long cost) {
-    long delta = cost - hold.amount();
-    if (delta == 0) return;
-    if (redis != null) redis.incrBy(hold.key(), delta);
-    else
-      synchronized (ledger) {
-        ledger.merge(hold.key(), delta, Long::sum);
-      }
+    return ok;
   }
 }

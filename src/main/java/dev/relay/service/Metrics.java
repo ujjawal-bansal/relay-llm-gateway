@@ -1,5 +1,6 @@
-package dev.relay;
+package dev.relay.service;
 
+import dev.relay.model.Entry;
 import io.micrometer.core.instrument.*;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.prometheusmetrics.*;
@@ -7,10 +8,10 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.stereotype.Service;
 
-@RestController
-class Metrics {
+@Service
+public class Metrics {
   private final PrometheusMeterRegistry registry =
       new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
   private final AtomicInteger active = registry.gauge("relay.streams.active", new AtomicInteger());
@@ -73,14 +74,8 @@ class Metrics {
     if (fallback) counter("relay.fallbacks").increment();
   }
 
-  @GetMapping(value = "/metrics", produces = "text/plain;version=0.0.4;charset=utf-8")
-  String scrape() {
+  public String scrape() {
     return registry.scrape();
-  }
-
-  @GetMapping("/healthz")
-  java.util.Map<String, String> health() {
-    return java.util.Map.of("status", "up");
   }
 
   @PreDestroy

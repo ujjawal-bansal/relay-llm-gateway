@@ -1,7 +1,17 @@
-package dev.relay;
+package dev.relay.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.relay.config.Settings;
+import dev.relay.model.Experiment;
+import dev.relay.model.Failure;
+import dev.relay.model.Message;
+import dev.relay.model.Query;
+import dev.relay.model.Team;
+import dev.relay.repository.CacheRepository;
+import dev.relay.repository.Database;
+import dev.relay.repository.LimitRepository;
+import dev.relay.repository.PromptRepository;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
@@ -135,7 +145,7 @@ class CoreTest {
   @Test
   void budgetReservationRefundAndCap() {
     var cfg = demo();
-    var limits = new Limits(cfg);
+    var limits = new Limits(new LimitRepository(cfg));
     Team t = new Team("Test", "", 1, 1);
     var hold = limits.reserve(t, 900000000);
     assertEquals(402, assertThrows(Failure.class, () -> limits.reserve(t, 200000000)).status);
@@ -147,21 +157,21 @@ class CoreTest {
 
   @Test
   void experimentAndVersionPinning() {
-    Store store = new Store(demo());
-    store.create("example", "first");
-    store.create("example", "second");
-    store.test(new Experiment("example", 1, 2, 100));
-    assertEquals(2, store.resolve("example", 0, "u").version());
-    assertEquals(1, store.resolve("example", 1, "u").version());
-    store.test(new Experiment("example", 1, 2, 35));
-    assertEquals(store.resolve("example", 0, "u"), store.resolve("example", 0, "u"));
-    assertThrows(Failure.class, () -> store.test(new Experiment("example", 1, 3, 50)));
+    PromptService prompts = new PromptService(new PromptRepository(new Database(demo())));
+    prompts.create("example", "first");
+    prompts.create("example", "second");
+    prompts.saveExperiment(new Experiment("example", 1, 2, 100));
+    assertEquals(2, prompts.resolve("example", 0, "u").version());
+    assertEquals(1, prompts.resolve("example", 1, "u").version());
+    prompts.saveExperiment(new Experiment("example", 1, 2, 35));
+    assertEquals(prompts.resolve("example", 0, "u"), prompts.resolve("example", 0, "u"));
+    assertThrows(Failure.class, () -> prompts.saveExperiment(new Experiment("example", 1, 3, 50)));
   }
 
   @Test
   void cachePartitionsByTeamModelAndContext() {
     var cfg = demo();
-    var store = new Store(cfg);
+    var store = new CacheRepository(new Database(cfg));
     var provider = new Providers(cfg);
     try {
       var cache = new SemanticCache(store, cfg, provider);

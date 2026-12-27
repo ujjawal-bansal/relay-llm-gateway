@@ -4,6 +4,9 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.relay.config.Settings;
+import dev.relay.repository.Database;
+import dev.relay.service.Limits;
 import java.time.Duration;
 import org.junit.jupiter.api.*;
 import org.testcontainers.containers.GenericContainer;
@@ -56,7 +59,7 @@ class CapacityIT {
   private void verifyAccounting() {
     var ctx = InfrastructureTest.context;
     var cfg = ctx.getBean(Settings.class);
-    var db = ctx.getBean(Store.class).db;
+    var db = ctx.getBean(Database.class).jdbc();
     long expected =
         Long.parseLong(System.getenv().getOrDefault("STREAMS", "5000"))
             + Long.parseLong(System.getenv().getOrDefault("WARMUP_STREAMS", "0"));

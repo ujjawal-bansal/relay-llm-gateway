@@ -1,30 +1,29 @@
-package dev.relay;
+package dev.relay.service;
 
-import static dev.relay.Settings.JSON;
+import static dev.relay.config.Settings.JSON;
 
+import dev.relay.config.Settings;
+import dev.relay.model.Entry;
+import dev.relay.repository.RequestRepository;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.util.*;
 import org.apache.kafka.clients.consumer.*;
 import org.apache.kafka.clients.producer.*;
 import org.apache.kafka.common.serialization.*;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
-interface RequestLog {
-  void record(Entry entry);
-}
-
-@Component
-class Ingestion implements RequestLog {
+@Service
+public class Ingestion implements RequestLog {
   private static final String TOPIC = "relay-requests";
-  private final Store store;
-  private final LiveFeed feed;
+  private final RequestRepository store;
+  private final LiveUpdates feed;
   private final KafkaProducer<String, String> producer;
   private volatile boolean running = true;
   private Thread worker;
   private static final System.Logger log = System.getLogger("ingestion");
 
-  Ingestion(Settings cfg, Store store, LiveFeed feed) {
+  Ingestion(Settings cfg, RequestRepository store, LiveUpdates feed) {
     this.store = store;
     this.feed = feed;
     if (cfg.demo) {

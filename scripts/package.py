@@ -18,13 +18,14 @@ INPUTS = """
     console/index.html console/package.json console/package-lock.json
     console/tsconfig.json console/vite.config.ts console/public/relay.svg
     console/src/*.tsx console/src/*.css
-    deploy/Caddyfile docs/adr/*.md docs/deployment.md docs/licenses/*.txt docs/overview.png
+    deploy/Caddyfile docs/adr/*.md docs/deployment.md docs/usage.md docs/development.md
+    docs/cache-quality.md docs/benchmarks.md docs/licenses/*.txt docs/overview.png
     eval/cache_quality.py eval/cache-pairs.tsv eval/holdout.tsv eval/challenge.tsv eval/validation.tsv eval/*results.txt
     load/concurrent.mjs load/streams.js load/held-streams.js load/results-*.txt
     monitoring/dashboards/relay.json monitoring/prometheus.yml
     monitoring/provisioning/dashboards/relay.yaml monitoring/provisioning/datasources/relay.yaml
     scripts/package.py scripts/smoke.py scripts/test_smoke.py scripts/check_private_release.py
-    src/main/java/dev/relay/*.java src/test/java/dev/relay/*.java
+    src/main/java/dev/relay/**/*.java src/test/java/dev/relay/**/*.java
     src/main/resources/application.properties src/main/resources/cache-guards.regex
     src/main/resources/schema.sql
 """.split()

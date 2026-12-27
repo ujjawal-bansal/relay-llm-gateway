@@ -19,4 +19,4 @@ These are single observations. The earlier [JDK run](../../load/results-5000-k6.
 
 The experiment lowered the median by 0.63 ms. We found no evidence of improvement at the 99th percentile or in memory use. Supporting two transports would also require two implementations of cancellation, pooling and timeout behavior. The release therefore keeps the JDK implementation. The experimental dependency is absent from the build.
 
-[Transport tests](../../src/test/java/dev/relay/TransportTest.java) cover an untrusted HTTPS server, a trusted HTTPS stream, stalled content after the first event, HTTP redirects and completion before the provider closes its socket. See the [measurement protocol](006-stream-measurement.md) for the definitions of overhead and concurrency.
+[Transport tests](../../src/test/java/dev/relay/service/TransportTest.java) cover an untrusted HTTPS server, a trusted HTTPS stream, stalled content after the first event, HTTP redirects and completion before the provider closes its socket. See the [measurement protocol](006-stream-measurement.md) for the definitions of overhead and concurrency.

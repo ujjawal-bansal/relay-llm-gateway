@@ -1,15 +1,23 @@
-package dev.relay;
+package dev.relay.service;
 
+import dev.relay.config.Settings;
+import dev.relay.model.Entry;
+import dev.relay.model.Experiment;
+import dev.relay.model.Message;
+import dev.relay.model.Model;
+import dev.relay.model.Query;
+import dev.relay.model.Team;
+import dev.relay.repository.RequestRepository;
 import java.time.*;
 import java.util.*;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-class Demo {
+public class Demo {
   final Settings cfg;
   final List<Model> models;
-  final Store store;
+  final PromptService prompts;
   final Ingestion ingestion;
   final Limits limits;
   final Random random = new Random(5719);
@@ -23,18 +31,23 @@ class Demo {
   final long start = System.currentTimeMillis();
   int serial;
 
-  Demo(Settings cfg, Store store, Ingestion ingestion, Limits limits) {
+  Demo(
+      Settings cfg,
+      PromptService prompts,
+      RequestRepository requests,
+      Ingestion ingestion,
+      Limits limits) {
     this.cfg = cfg;
-    this.store = store;
+    this.prompts = prompts;
     this.ingestion = ingestion;
     this.limits = limits;
     models = cfg.models.stream().filter(cfg::enabled).toList();
     if (!cfg.demo) return;
     if (models.isEmpty()) throw new IllegalStateException("Enable at least one demo provider");
-    store.create("support-reply", "Answer support questions in a warm, concise voice.");
-    store.create("support-reply", "Start with a specific solution. Offer one next step.");
-    store.test(new Experiment("support-reply", 1, 2, 50));
-    store.create("summarizer", "Summarize in three short bullets.");
+    prompts.create("support-reply", "Answer support questions in a warm, concise voice.");
+    prompts.create("support-reply", "Start with a specific solution. Offer one next step.");
+    prompts.saveExperiment(new Experiment("support-reply", 1, 2, 50));
+    prompts.create("summarizer", "Summarize in three short bullets.");
     for (int i = 60 * 48; i > 0; i--) {
       double x = 48 - i % 48;
       double wave =
@@ -43,11 +56,11 @@ class Demo {
           (int) ((i > 96 ? 28 : i > 48 ? 410 : 480) * wave * (.83 + random.nextDouble() * .34));
       for (int j = 0; j < count; j++) {
         long time = start - 1800000L * i + 1790000L * j / count;
-        store.save(sample(time, i > 48, -1));
+        requests.save(sample(time, i > 48, -1));
       }
     }
     for (int i = models.size() - 1; i >= 0; i--)
-      store.save(sample(start - 2200L * (i + 1), false, i));
+      requests.save(sample(start - 2200L * (i + 1), false, i));
   }
 
   private Entry sample(long time, boolean old, int fixed) {
@@ -65,7 +78,8 @@ class Demo {
         version = sample == 1 ? random.nextInt(1, 3) : sample == 0 ? 1 : 0;
     String prompt = sample == 1 ? "support-reply" : sample == 0 ? "summarizer" : "";
     List<Message> messages = new ArrayList<>();
-    if (version > 0) messages.add(new Message("system", store.resolve(prompt, version, "").body()));
+    if (version > 0)
+      messages.add(new Message("system", prompts.resolve(prompt, version, "").body()));
     messages.add(new Message("user", examples[sample]));
     Query q = new Query(messages, 1024, 0, prompt, version);
     String id = "chatcmpl-sample-" + (++serial);

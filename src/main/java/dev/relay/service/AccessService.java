@@ -1,34 +1,36 @@
-package dev.relay;
+package dev.relay.service;
 
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.*;
 import com.nimbusds.jwt.*;
-import jakarta.servlet.http.*;
+import dev.relay.config.Settings;
+import dev.relay.model.Failure;
+import dev.relay.model.Team;
+import dev.relay.repository.LimitRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.*;
 import java.util.*;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
-@Component
-class ConsoleAuth {
-  enum Role {
+@Service
+public class AccessService {
+  public enum Role {
     VIEWER,
     OPERATOR,
     ADMIN
   }
 
-  record Identity(String id, Role role, Instant expiry) {}
+  public record Identity(String id, Role role, Instant expiry) {}
 
-  static final String COOKIE = "relay_session";
   private static final String ISSUER = "relay", AUDIENCE = "relay-console";
-  private static final int TTL = 1800;
+  public static final int TTL = 1800;
   private final Settings cfg;
-  private final Limits limits;
+  private final LimitRepository limits;
   private final byte[] signingKey;
   private final Map<Role, String> keys = new EnumMap<>(Role.class);
 
-  ConsoleAuth(Settings cfg, Limits limits) {
+  AccessService(Settings cfg, LimitRepository limits) {
     this.cfg = cfg;
     this.limits = limits;
     signingKey = cfg.get("RELAY_JWT_SECRET", "").getBytes(StandardCharsets.UTF_8);
@@ -55,26 +57,28 @@ class ConsoleAuth {
     }
   }
 
-  static boolean equal(String a, String b) {
+  public Team authenticateTeam(String header) {
+    return cfg.teams.stream()
+        .filter(t -> equal("Bearer " + t.key(), header))
+        .findFirst()
+        .orElse(null);
+  }
+
+  public boolean allowMetrics(String header) {
+    String key = cfg.get("METRICS_KEY", "");
+    return !key.isBlank() && equal("Bearer " + key, header);
+  }
+
+  private static boolean equal(String a, String b) {
     return b != null
         && MessageDigest.isEqual(
             a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
   }
 
-  private Cookie cookie(String value, int seconds, HttpServletRequest req) {
-    var cookie = new Cookie(COOKIE, value);
-    cookie.setHttpOnly(true);
-    cookie.setSecure(
-        req.isSecure() || Boolean.parseBoolean(cfg.get("RELAY_SECURE_COOKIES", "false")));
-    cookie.setAttribute("SameSite", "Strict");
-    cookie.setMaxAge(seconds);
-    cookie.setPath("/");
-    return cookie;
-  }
-
-  void login(String credential, HttpServletRequest req, HttpServletResponse res) {
-    if (cfg.demo) return;
-    limits.loginAttempt(req.getRemoteAddr());
+  public String login(String credential, String ip) {
+    if (cfg.demo) return null;
+    if (limits.countLogin(ip) > 12)
+      throw new Failure(429, "Too many login attempts. Try again in one minute");
     Role role =
         keys.entrySet().stream()
             .filter(e -> equal(e.getValue(), credential))
@@ -101,17 +105,11 @@ class ConsoleAuth {
       throw new Failure(503, "Authentication unavailable");
     }
     limits.registerSession(id, role.name(), TTL);
-    res.addCookie(cookie(jwt.serialize(), TTL, req));
+    return jwt.serialize();
   }
 
-  Identity authenticate(HttpServletRequest req) {
+  public Identity authenticate(String token) {
     if (cfg.demo) return new Identity("demo", Role.ADMIN, Instant.MAX);
-    String token =
-        Arrays.stream(req.getCookies() == null ? new Cookie[0] : req.getCookies())
-            .filter(c -> COOKIE.equals(c.getName()))
-            .map(Cookie::getValue)
-            .findFirst()
-            .orElse("");
     Identity identity;
     try {
       var jwt = SignedJWT.parse(token);
@@ -134,7 +132,7 @@ class ConsoleAuth {
     return valid(identity) ? identity : null;
   }
 
-  boolean valid(Identity who) {
+  public boolean valid(Identity who) {
     return who != null
         && (cfg.demo
             || (keys.containsKey(who.role())
@@ -142,12 +140,11 @@ class ConsoleAuth {
                 && limits.activeSession(who.id(), who.role().name())));
   }
 
-  void logout(Identity who, HttpServletRequest req, HttpServletResponse res) {
+  public void logout(Identity who) {
     if (!cfg.demo) limits.logout(who.id());
-    res.addCookie(cookie("", 0, req));
   }
 
-  boolean allowed(Role role, String method, String path) {
+  public boolean allowed(Role role, String method, String path) {
     if (role == Role.ADMIN) return true;
     return switch (method + " " + path) {
       case "GET /console/config", "GET /console/stats", "POST /console/logout" -> true;

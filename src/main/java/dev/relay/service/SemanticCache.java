@@ -1,31 +1,34 @@
-package dev.relay;
+package dev.relay.service;
 
-import static dev.relay.Settings.JSON;
+import static dev.relay.config.Settings.JSON;
 
+import dev.relay.config.Settings;
+import dev.relay.model.Failure;
+import dev.relay.model.Match;
+import dev.relay.model.Message;
+import dev.relay.model.Model;
+import dev.relay.model.Query;
+import dev.relay.model.Team;
+import dev.relay.repository.CacheRepository;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.regex.Pattern;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
-@Component
-class SemanticCache {
+@Service
+public class SemanticCache {
   record Lookup(String scope, double[] vector, Match match, boolean hit) {}
 
-  private record Sample(String scope, double[] vector, Match answer, long time) {}
-
-  private final Deque<Sample> samples = new ConcurrentLinkedDeque<>();
-  private final Store store;
+  private final CacheRepository store;
   private final Settings cfg;
   private final Providers providers;
   private static final System.Logger log = System.getLogger("cache");
 
-  SemanticCache(Store store, Settings cfg, Providers providers) {
+  SemanticCache(CacheRepository store, Settings cfg, Providers providers) {
     this.store = store;
     this.cfg = cfg;
     this.providers = providers;
@@ -83,29 +86,7 @@ class SemanticCache {
                       .digest(context.getBytes(StandardCharsets.UTF_8)));
       double[] vector = embed(messages.getLast().content(), embed);
       if (vector == null) return null;
-      Match best = null;
-      if (store.db == null) {
-        for (Sample s : samples)
-          if (s.scope().equals(scope) && s.time() > System.currentTimeMillis() - 86400000L) {
-            double dot = 0;
-            for (int i = 0; i < vector.length; i++) dot += vector[i] * s.vector()[i];
-            Match a = s.answer();
-            if (best == null || dot > best.score())
-              best = new Match(a.answer(), a.input(), a.output(), Math.min(1, dot + 1e-12));
-          }
-      } else {
-        var rows =
-            store.db.query(
-                """
-                SELECT answer,input,output,1-(embedding <=> ?::vector) AS similarity FROM answers
-                WHERE scope=? AND created>now()-interval '24 hours'
-                ORDER BY similarity DESC LIMIT 1
-                """,
-                (rs, i) -> new Match(rs.getString(1), rs.getInt(2), rs.getInt(3), rs.getDouble(4)),
-                Arrays.toString(vector),
-                scope);
-        if (!rows.isEmpty()) best = rows.getFirst();
-      }
+      Match best = store.nearest(scope, vector);
       return new Lookup(scope, vector, best, best != null && best.score() >= store.threshold());
     } catch (Exception e) {
       log.log(System.Logger.Level.WARNING, "Cache lookup bypassed");
@@ -139,31 +120,20 @@ class SemanticCache {
 
   void save(Lookup lookup, String answer, int in, int out) {
     if (lookup == null || answer.isBlank() || !answer.equals(Privacy.scrub(answer))) return;
-    if (store.db == null) {
-      samples.addFirst(
-          new Sample(
-              lookup.scope(),
-              lookup.vector(),
-              new Match(answer, in, out, 1),
-              System.currentTimeMillis()));
-      if (samples.size() > 1500) samples.pollLast();
-    } else
-      try {
-        store.db.update(
-            "INSERT INTO answers(scope,embedding,answer,input,output) VALUES (?,?::vector,?,?,?)",
-            lookup.scope(),
-            Arrays.toString(lookup.vector()),
-            answer,
-            in,
-            out);
-      } catch (RuntimeException e) {
-        log.log(System.Logger.Level.WARNING, "Cache insert failed");
-      }
+
+    try {
+      store.save(lookup.scope(), lookup.vector(), answer, in, out);
+    } catch (RuntimeException e) {
+      log.log(System.Logger.Level.WARNING, "Cache insert failed");
+    }
   }
 
-  @Scheduled(fixedDelay = 3600000)
-  void expire() {
-    if (store.db != null)
-      store.db.update("DELETE FROM answers WHERE created<now()-interval '24 hours'");
+  double threshold() {
+    return store.threshold();
+  }
+
+  void threshold(double v) {
+    if (!(v >= .8 && v <= 1)) throw new Failure(400, "Threshold must be 0.80–1.00");
+    store.threshold(v);
   }
 }

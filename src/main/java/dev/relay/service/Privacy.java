@@ -1,4 +1,4 @@
-package dev.relay;
+package dev.relay.service;
 
 import java.util.*;
 import java.util.regex.*;

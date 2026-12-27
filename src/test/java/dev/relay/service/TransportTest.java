@@ -1,4 +1,4 @@
-package dev.relay;
+package dev.relay.service;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
+import dev.relay.config.Settings;
+import dev.relay.model.Failure;
+import dev.relay.model.Message;
+import dev.relay.model.Model;
+import dev.relay.model.Query;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
