@@ -5,13 +5,14 @@
 ![Spring Boot 4](https://img.shields.io/badge/Spring_Boot-4-287A36)
 ![React + TypeScript](https://img.shields.io/badge/React-TypeScript-07677D)
 
-[Quick start](#quick-start) · [Integration](#connect-an-app) · [Architecture](#architecture) · [Project structure](#project-structure) · [Benchmark](#benchmark) · [Testing](#build-and-test) · [Guides](#guides)
+[Architecture](#architecture) · [Quick start](#quick-start) · [Integration](#connect-an-app) · [Project structure](#project-structure) · [Benchmark](#benchmark) · [Testing](#build-and-test) · [Guides](#guides)
 
-Relay routes text chat through one OpenAI-compatible endpoint to **Groq, Gemini, Ollama, OpenAI and Anthropic**. Provider credentials stay on the gateway. Each team gets a key, a request limit and a monthly budget.
+Relay gives applications one OpenAI-compatible API for **Gemini, Groq, Ollama, OpenAI and Anthropic**. Apps send a Relay team key. The gateway keeps provider credentials on the server, enforces team limits and streams the answer back.
 
-The React console shows which model answered, how long it took and what it cost. Open a request to inspect the redacted messages, replay them against another model or rate a cached answer.
-
-**[Try the public demo](https://relay-llm-gateway.gardendate256.chatgpt.site)** · Explore sample traffic, replay requests and [simulate a provider failure](https://relay-llm-gateway.gardendate256.chatgpt.site/#playground). The demo runs in your browser with simulated replies. Refresh to reset your session. Use the self-hosted gateway below for real API requests.
+| Try Relay | What you can do |
+| --- | --- |
+| **[Public demo](https://relay-llm-gateway.gardendate256.chatgpt.site/)** · No login | [Simulate a 429](https://relay-llm-gateway.gardendate256.chatgpt.site/#playground), watch fallback and replay sample requests. Everything runs in your browser and resets on refresh. |
+| **[Hosted console](https://relay-llm-gateway-w3l5.onrender.com/)** · Console key required | Send a real Gemini request and inspect its latency, token usage and cost. The free Render instance can take a minute to wake up. [Check health](https://relay-llm-gateway-w3l5.onrender.com/healthz). |
 
 ![Relay dashboard showing sample traffic, latency and spend](docs/overview.png)
 
@@ -26,9 +27,24 @@ The React console shows which model answered, how long it took and what it cost.
 | PII masking | Replaces detected email addresses, phone numbers, Aadhaar numbers, PANs and card numbers with placeholders. Restoration depends on the model preserving them. |
 | Prompt experiments | Splits traffic between two versions of a system prompt and compares cost, latency and user ratings. |
 
+## Architecture
+
+The diagram shows the **full Docker Compose deployment** in live mode. The [Render deployment](docs/deployment.md#single-instance-on-render) runs the same Spring MVC controllers and services on one instance. It stores logs, sessions, prompts and budget counters in memory, so they reset on restart.
+
+[![Relay architecture with Spring MVC controllers, services, repositories, LLM providers, Kafka, Redis and PostgreSQL with pgvector](docs/architecture.svg)](docs/architecture.svg)
+
+### How a live request flows
+
+1. **Authenticate and mask.** Relay checks the team key, resolves any prompt version and masks detected personal information before calling a provider.
+2. **Check limits and cache.** A cache hit consumes a rate token and skips generation. Detected PII or a missing embedding service bypasses the cache.
+3. **Route and stream.** Relay reserves budget for each attempt. A virtual thread relays tokens as they arrive. Once streaming starts, Relay keeps the same provider to avoid mixing answers.
+4. **Settle and log.** Relay uses provider token counts to settle the charge. If usage is missing, it keeps the reservation. A Kafka consumer saves the redacted request to PostgreSQL and updates the console over WebSocket.
+
+[Architecture decisions](docs/development.md#architecture-decisions) cover virtual threads, Redis Lua, caching, log delivery and the tradeoffs behind these choices.
+
 ## Quick start
 
-### Try the demo
+### Run the local demo
 
 You only need Git and Docker. The demo uses simulated responses and in-memory history. It resets on restart and makes no provider calls.
 
@@ -48,7 +64,7 @@ curl -iN http://127.0.0.1:3000/v1/chat/completions \
   -H 'Authorization: Bearer demo' \
   -H 'Content-Type: application/json' \
   -H 'X-Relay-Cache: true' \
-  -d '{"model":"openai/gpt-oss-20b","stream":true,
+  -d '{"model":"gemini-3.5-flash-lite","stream":true,
        "messages":[{"role":"user","content":"Explain a token bucket."}],
        "stream_options":{"include_usage":true}}'
 ```
@@ -69,7 +85,7 @@ New Compose configurations disable OpenAI and Anthropic by default. The model ID
 
 ## Connect an app
 
-Use the OpenAI Python SDK (`python3 -m pip install openai`). Set these variables in your client shell. For live traffic, replace `demo` with a Relay team key and choose a model from `GET /v1/models`.
+Install the [OpenAI Python SDK](https://github.com/openai/openai-python) with `python3 -m pip install openai`. Existing clients can keep their SDK calls. Set the base URL and team key in your client shell. The values below work with the local demo.
 
 ```sh
 export OPENAI_BASE_URL=http://127.0.0.1:3000/v1
@@ -81,7 +97,7 @@ from openai import OpenAI
 
 client = OpenAI()
 stream = client.chat.completions.create(
-    model="openai/gpt-oss-20b",
+    model="gemini-3.5-flash-lite",
     messages=[{"role": "user", "content": "What is a circuit breaker?"}],
     stream=True,
 )
@@ -90,7 +106,7 @@ for event in stream:
         print(event.choices[0].delta.content or "", end="", flush=True)
 ```
 
-Relay supports one text completion per request. See [API compatibility](docs/usage.md#api-and-behavior) for supported parameters and limits.
+For live requests, use your gateway’s `/v1` URL, a Relay team key and an enabled model ID. Relay supports one text completion per request. See [API compatibility](docs/usage.md#api-and-behavior) for supported parameters and limits.
 
 | Interface | Purpose |
 | --- | --- |
@@ -100,43 +116,20 @@ Relay supports one text completion per request. See [API compatibility](docs/usa
 | `X-Relay-Cache: true` | Opt into semantic reuse for up to 24 hours. |
 | `X-Relay-Fallback: false` | Keep the request on the selected provider. |
 
-## Architecture
-
-```mermaid
-flowchart TD
-    App["Application / SDK"] <-->|Chat and SSE| Web["Spring MVC controllers"]
-    UI["React console"] <-->|REST and WebSocket| Web
-    Web --> Core["Services · Java 25 virtual threads"]
-    Core <-->|Stream| AI["LLM providers"]
-    Core --> Data["Repositories"]
-    Core -.->|Redacted log| Kafka["Kafka"]
-    Kafka -.-> Worker["Log ingestion service"]
-    Worker --> Data
-    Data --> PG[("PostgreSQL + pgvector")]
-    Data --> Redis[("Redis + Lua")]
-```
-
-### How a live request flows
-
-1. **Authenticate and prepare.** The gateway resolves the team key, selects any requested prompt version and masks detected personal information.
-2. **Check limits and cache.** A cache hit consumes a rate token and skips generation. Detected PII or an unavailable embedding service bypasses the cache.
-3. **Route and stream.** Relay reserves budget for each attempt and forwards tokens on a Java 25 virtual thread. Once output begins, a provider failure ends the stream without a `[DONE]` marker.
-4. **Settle and log.** Relay settles the charge using provider token counts. If counts are missing, it retains the reservation. A Kafka consumer saves the redacted record to PostgreSQL and publishes a WebSocket update.
-
-Read the [architecture decisions](docs/development.md#architecture-decisions) for the tradeoffs behind virtual threads, Redis Lua and asynchronous logging.
-
 ## Project structure
 
-Backend package paths below are relative to `src/main/java/dev/relay/`.
+The Java packages below live under [`src/main/java/dev/relay/`](src/main/java/dev/relay/). Other paths start at the repository root.
 
 | Path | Responsibility |
 | --- | --- |
-| `controller/` | HTTP endpoints, authentication filter, SSE formatting and WebSocket delivery |
-| `service/` | Routing, budgets, privacy, caching, prompt experiments and analytics |
-| `repository/` | PostgreSQL queries, pgvector searches, Redis scripts and demo storage |
-| `model/` and `config/` | Domain records, provider catalog and runtime settings |
-| `console/src/` | React and TypeScript dashboard |
-| `src/test/`, `eval/` and `load/` | Automated tests, labeled prompt pairs and load scripts |
+| [`controller/`](src/main/java/dev/relay/controller/) | HTTP endpoints, authentication filter, SSE formatting and WebSocket delivery |
+| [`service/`](src/main/java/dev/relay/service/) | Routing, budgets, privacy, caching, prompt experiments and analytics |
+| [`repository/`](src/main/java/dev/relay/repository/) | PostgreSQL queries, pgvector searches, Redis scripts and in-memory stores |
+| [`model/`](src/main/java/dev/relay/model/) and [`config/`](src/main/java/dev/relay/config/) | Domain records, provider catalog and runtime settings |
+| [`console/`](console/) | React and TypeScript dashboard served by Spring Boot |
+| [`public-demo/`](public-demo/) | Standalone browser demo with simulated providers and tab-local data |
+| [`src/test/`](src/test/), [`eval/`](eval/) and [`load/`](load/) | Automated tests, labeled prompt pairs and load scripts |
+| [`deploy/`](deploy/), [`monitoring/`](monitoring/) and [`docs/adr/`](docs/adr/) | HTTPS configuration, Prometheus and Grafana setup, and architecture decisions |
 
 Follow a chat request through [GatewayController](src/main/java/dev/relay/controller/GatewayController.java), [ChatService](src/main/java/dev/relay/service/ChatService.java) and [ChatResponse](src/main/java/dev/relay/controller/ChatResponse.java). [LayerTest](src/test/java/dev/relay/LayerTest.java) enforces the package boundaries.
 
@@ -144,7 +137,7 @@ Follow a chat request through [GatewayController](src/main/java/dev/relay/contro
 
 | Recorded experiment | Result | Scope |
 | --- | --- | --- |
-| [Concurrent streaming](docs/benchmarks.md) | **5,000 simultaneous streams**, 3.84 ms p99 overhead, zero HTTP failures | Warmed four-vCPU runner, k6 and a local streaming fixture. Excludes real model inference and internet latency. |
+| [Concurrent streaming](docs/benchmarks.md) | **5,000 simultaneous streams**, 3.84 ms p99 overhead, zero HTTP failures | Warmed four-vCPU GitHub runner, k6 and a local streaming fixture. Excludes real inference and internet latency. The free Render instance was outside this test. |
 | [Cache quality](docs/cache-quality.md) | **66 correct hits, 0 incorrect hits**, 18 missed safe matches | 168 synthetic English prompt pairs at 0.95 similarity. Only the final 32 pairs were held back from tuning. |
 
 The cache test checks whether two prompts can share an answer. Test your own traffic before enabling reuse for sensitive requests. [Reproduce the streaming benchmark](.github/workflows/stream-capacity.yml) or [inspect the recorded run](https://github.com/ujjawal-bansal/relay-llm-gateway/actions/runs/52085645949).
@@ -155,11 +148,12 @@ Use JDK 25, Maven 3.9+, Node.js 22.12+, Python 3.10+ and Docker. Run from the re
 
 ```sh
 (cd console && npm ci && npm run build)
+(cd public-demo && npm ci && npm test && npm run build)
 mvn clean verify
 python3 -m unittest scripts.test_smoke
 ```
 
-Testcontainers starts PostgreSQL with pgvector, Redis and Kafka. Local fixtures simulate providers. Without Docker, Maven skips the infrastructure tests.
+Testcontainers starts PostgreSQL with pgvector, Redis and Kafka. Without Docker, Maven skips those integration tests. The [verification workflow](.github/workflows/verify.yml) uses local provider fixtures. The optional [live provider check](.github/workflows/providers.yml) sends one potentially billable request per selected provider.
 
 ## Guides
 

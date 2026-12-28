@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="680" viewBox="0 0 1024 680" role="img" aria-labelledby="title description">
+  <title id="title">Relay gateway architecture in live mode</title>
+  <desc id="description">Apps and the React console connect to Spring MVC controllers. Services handle privacy, budgets, routing and streaming. Repositories access Redis and PostgreSQL with pgvector. Kafka carries redacted request events to an ingestion service inside Relay for storage and live updates.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, "DejaVu Sans", sans-serif; fill: #172039; font-size: 19px; font-weight: 700 }
+      .note { font-size: 16px; font-weight: 400; fill: #46526b }
+      .label { font-size: 14px; letter-spacing: 1px; fill: #536080 }
+      .accent { fill: #5736ce }
+      .green { fill: #087265 }
+      .box { fill: #fff; stroke: #cbd3e3; stroke-width: 1.5 }
+      .layer { fill: #fff; stroke: #c4b9fb; stroke-width: 1.5 }
+      .db { fill: #f0faf7; stroke: #92d6c9; stroke-width: 1.5 }
+      .event { fill: #fff9ed; stroke: #edca87; stroke-width: 1.5 }
+      .line, .async { fill: none; stroke: #6652bd; stroke-width: 2.5; marker-end: url(#arrow) }
+      .both { marker-start: url(#back) }
+      .async { stroke: #b66a09; stroke-dasharray: 6 5; marker-end: url(#eventArrow) }
+      .icon { fill: none; stroke: #6352a3; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#6652bd"/>
+    </marker>
+    <marker id="back" markerWidth="10" markerHeight="10" refX="1" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M10 0 0 5 10 10Z" fill="#6652bd"/>
+    </marker>
+    <marker id="eventArrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 10 5 0 10Z" fill="#b66a09"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1022" height="678" rx="20" fill="#f8f9fd" stroke="#dce1eb"/>
+  <!-- Clients -->
+  <rect class="box" x="24" y="24" width="314" height="82" rx="13"/>
+  <rect class="box" x="358" y="24" width="314" height="82" rx="13"/>
+  <path class="icon" d="m58 55-11 10 11 10m18-20 11 10-11 10m-5-25-9 30"/>
+  <text x="106" y="59">Application / SDK</text>
+  <text class="note" x="106" y="85">HTTP · JSON or SSE</text>
+  <g class="icon" transform="translate(382 50)">
+    <rect x="0" y="0" width="35" height="30" rx="4"/>
+    <path d="M0 8h35M11 8v22"/>
+  </g>
+  <text x="438" y="59">React console</text>
+  <text class="note" x="438" y="85">REST · WebSocket</text>
+  <path class="line both" d="M749 50h52"/>
+  <text class="note" x="817" y="55">Request and reply</text>
+  <path class="async" d="M749 81h52"/>
+  <text class="note" x="817" y="86">Async request log</text>
+  <!-- The three MVC layers run in one JVM. -->
+  <rect x="24" y="150" width="648" height="374" rx="16" fill="#efecff" stroke="#bcaef8" stroke-width="1.6"/>
+  <g transform="translate(45 162) scale(.85)">
+    <path fill="#8464ff" d="M2 10.6 17 2a2 2 0 0 1 2 0l15 8.6-16 9.2Z"/>
+    <path fill="#6843f6" d="m2 10.6 16 9.2V34L3.5 25.7A3 3 0 0 1 2 23Z"/>
+    <path fill="#4824cd" d="m34 10.6-16 9.2V34l14.5-8.3A3 3 0 0 0 34 23Z"/>
+    <path stroke="white" fill="none" stroke-width="2.5" d="m1 16.9 17 9.7 17-9.7M10 15l16-9.3"/>
+  </g>
+  <text class="accent" x="86" y="184">Relay gateway</text>
+  <text class="note accent" x="650" y="183" text-anchor="end">Spring Boot 4 · Java 25 virtual threads</text>
+  <g text-anchor="middle">
+    <rect class="layer" x="44" y="206" width="608" height="78" rx="11"/>
+    <text x="348" y="237">Controllers</text>
+    <text class="note" x="348" y="263">Access filter · Spring MVC endpoints · Streaming and live logs</text>
+    <rect class="layer" x="44" y="316" width="608" height="78" rx="11"/>
+    <text x="348" y="347">Services</text>
+    <text class="note" x="348" y="373">PII masking · Team limits · Cache lookup · Routing and fallback</text>
+    <rect class="layer" x="44" y="426" width="608" height="78" rx="11"/>
+    <text x="348" y="457">Repositories</text>
+    <text class="note" x="348" y="483">Budget ledger · Request history · Prompt versions · Vector search</text>
+    <!-- Stores -->
+    <rect class="db" x="24" y="570" width="314" height="86" rx="13"/>
+    <text class="green" x="181" y="605">Redis + Lua</text>
+    <text class="note" x="181" y="632">Rate limits, budgets, sessions</text>
+    <rect class="db" x="358" y="570" width="314" height="86" rx="13"/>
+    <text class="green" x="515" y="605">PostgreSQL + pgvector</text>
+    <text class="note" x="515" y="632">Logs, prompts, embeddings</text>
+    <!-- Upstream providers and asynchronous ingestion -->
+    <rect class="box" x="744" y="150" width="256" height="202" rx="14"/>
+    <text x="872" y="186">Model providers</text>
+    <text class="note" x="872" y="218">Gemini · Groq · Ollama</text>
+    <text class="note" x="872" y="243">OpenAI · Anthropic</text>
+    <path d="M768 264h208" stroke="#dce1eb"/>
+    <text class="label" x="872" y="295">EMBEDDINGS</text>
+    <text class="note" x="872" y="322">Ollama (optional)</text>
+    <rect class="event" x="744" y="389" width="256" height="93" rx="13"/>
+    <text x="872" y="428">Kafka</text>
+    <text class="note" x="872" y="455">Redacted request events</text>
+    <rect class="event" x="744" y="528" width="256" height="128" rx="13"/>
+    <text x="872" y="565">Ingestion service</text>
+    <text class="note" x="872" y="595">Runs inside Relay</text>
+    <text class="note" x="872" y="621">Saves logs and updates UI</text>
+  </g>
+  <path class="line both" d="M181 109v38"/>
+  <path class="line both" d="M515 109v38"/>
+  <path class="line both" d="M348 287v26"/>
+  <path class="line both" d="M348 397v26"/>
+  <path class="line both" d="M181 527v40"/>
+  <path class="line both" d="M515 527v40"/>
+  <path class="line both" d="M655 335H700V248H741"/>
+  <path class="async" d="M654 373H700V433H741"/>
+  <path class="async" d="M872 485v40"/>
+  <path class="async" d="M742 590H700V465H655"/>
+</svg>

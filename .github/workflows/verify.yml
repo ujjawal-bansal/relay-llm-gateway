@@ -17,10 +17,15 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: console/package-lock.json
+          cache-dependency-path: |
+            console/package-lock.json
+            public-demo/package-lock.json
       - name: Build console
         working-directory: console
         run: npm ci && npm run build
+      - name: Verify the isolated browser demo
+        working-directory: public-demo
+        run: npm ci && npm test && npm run build
       - name: Verify infrastructure and application
         run: |
           docker info

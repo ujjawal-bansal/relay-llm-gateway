@@ -18,8 +18,12 @@ INPUTS = """
     console/index.html console/package.json console/package-lock.json
     console/tsconfig.json console/vite.config.ts console/public/relay.svg
     console/src/*.tsx console/src/*.css
+    public-demo/.gitignore public-demo/index.html public-demo/package.json public-demo/package-lock.json
+    public-demo/tsconfig.json public-demo/vite.config.ts public-demo/demo.test.mjs
+    public-demo/public/relay.svg public-demo/public/licenses/*.txt
+    public-demo/src/*.ts public-demo/src/*.tsx public-demo/src/*.css public-demo/src/cache-guards.regex
     deploy/Caddyfile docs/adr/*.md docs/deployment.md docs/usage.md docs/development.md
-    docs/cache-quality.md docs/benchmarks.md docs/licenses/*.txt docs/overview.png
+    docs/cache-quality.md docs/benchmarks.md docs/licenses/*.txt docs/overview.png docs/architecture.svg
     eval/cache_quality.py eval/cache-pairs.tsv eval/holdout.tsv eval/challenge.tsv eval/validation.tsv eval/*results.txt
     load/concurrent.mjs load/streams.js load/held-streams.js load/results-*.txt
     monitoring/dashboards/relay.json monitoring/prometheus.yml

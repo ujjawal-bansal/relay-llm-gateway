@@ -1,0 +1,24 @@
+(?x)
+# Keep ordered numeric values, units, comparison operators and negations.
+[+-]?\d+(?:[.,]\d+)* | [$€£₹%<>≤≥≠=] | != | n['’]t\b
+| \b(?: no | not | never | without | cannot | except | unless | only | true | false
+      | before | after | per | seconds? | minutes? | hours? | days? | weeks? | months? | years?
+      | daily | hourly | weekly | monthly | annually | yearly | ms | kb | mb | gb | tb
+      | weekdays? | weekends? | today | tomorrow | yesterday | morning | afternoon | evening | night
+      | (?:mon|tues|wednes|thurs|fri|satur|sun)days?
+      | january | february | march | april | may | june | july | august | september | october | november | december )\b
+# Directions and bounds. Keep the order so "low to high" and "high to low" differ.
+| \b(?: asc(?:ending)? | desc(?:ending)? | increasing | decreasing | reverse | reversed
+      | oldest | newest | earliest | latest | first | last | previous | next
+      | low | high | lowest | highest | smallest | largest | min | max | minimum | maximum
+      | above | below | under | over | greater | less | more | fewer | least | most )\b
+| \b[a-z](?:\s+to\s+|\s*[-–→]\s*)[a-z]\b
+# Keep both endpoints of short transfers, conversions and translations in order.
+| \bfrom\s+[\w-]+(?:\s+[\w-]+){0,3}\s+(?:to|into)\s+[\w-]+(?:\s+[\w-]+){0,3}\b
+# Opposing states, permissions and actions.
+| \b(?: turn | switch | toggle | power )\s+on\b
+| \b(?: off | enabled? | disabled? | active | inactive | open | closed?
+      | public | private | read-only | read-write | allow | deny | grant | revoke
+      | add | remove | delete | restore | archive | unarchive | lock | unlock
+      | include | exclude | import | export | upload | download | start | stop | end
+      | csv | pdf | json | xml | yaml | xlsx | tsv )\b

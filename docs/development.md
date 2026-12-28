@@ -11,9 +11,9 @@ java -jar target/relay-1.0.0.jar
 
 For hot reload, start the gateway with `PORT=3100` and run `npm run dev` in `console`. Vite proxies `/v1`, `/console` and `/live` to that port.
 
-`mvn test` runs unit tests and Docker-backed integration checks. Testcontainers starts pgvector, Redis and a native Kafka broker. The provider and embedding endpoints are local HTTP fixtures. No paid key is required. Docker-backed tests are skipped if Docker is unavailable. Use `mvn -Dtest=CoreTest,TransportTest,ChatResponseTest,LayerTest test` for the tests that run without Docker.
+`mvn test` runs unit tests and Docker-backed integration checks. Testcontainers starts pgvector, Redis and a native Kafka broker. The provider and embedding endpoints are local HTTP fixtures. No paid key is required. Docker-backed tests are skipped if Docker is unavailable. Use `mvn -Dtest=CoreTest,TransportTest,ChatResponseTest,LayerTest,StandaloneTest test` for the tests that run without Docker.
 
-The [verification suite](../.github/workflows/verify.yml) includes **21 Java unit, architecture and transport tests, 18 Docker-backed tests and 12 Python verification tests**. Coverage includes HTTP completion while analytics is blocked, eventual log persistence, live route verification, early token delivery, long Unicode frames, terminal frame ordering, chunked input limits, fallback, native provider translation, Redis admission, script cache recovery without duplicate charges, redaction, cache reuse, access control and monitoring.
+The [verification suite](../.github/workflows/verify.yml) includes **24 Java tests that run without Docker, 18 Docker-backed tests, 12 Python verification tests and 2 browser demo tests**. Coverage includes HTTP completion while analytics is blocked, eventual log persistence, live route verification, early token delivery, long Unicode frames, terminal frame ordering, chunked input limits, fallback, native provider translation, Redis admission, script cache recovery without duplicate charges, redaction, cache reuse, access control and monitoring.
 
 The [layer test](../src/test/java/dev/relay/LayerTest.java) reads compiled Java classes. It rejects controllers that access repositories directly, services that import web code and repositories that depend on services. JDBC and Redis clients stay in the repository package. The chat service sends results through [ChatOutput](../src/main/java/dev/relay/service/ChatOutput.java). The [web adapter](../src/main/java/dev/relay/controller/ChatResponse.java) turns them into JSON or SSE. This keeps servlet objects out of routing and billing.
 
@@ -26,6 +26,20 @@ The [clean deployment run](https://github.com/ujjawal-bansal/relay-llm-gateway/a
 An earlier local Compose check used native Kafka and bind-mounted Ollama, Prometheus and Grafana binaries to fit a smaller filesystem. It verified login, role-specific controls and logout in Chromium. The combined HTTPS and monitoring configuration passed Compose validation, and Caddy validated its configuration locally.
 
 A follow-up monitoring check used the packaged gateway in demo mode, Prometheus and Grafana on loopback. All ten panel queries ran successfully through Grafana. Both budget panels returned data. The Redis-backed timing measurements below come from live mode with Testcontainers.
+
+## Public browser demo
+
+The [public demo](../public-demo/) is a separate Vite app. Its [simulator](../public-demo/src/demo.ts) handles playback, cache checks, mock token streams and simulated 429 errors inside each tab. It has no backend connection or real provider credentials. The [gateway console](../console/) uses HTTP and WebSocket connections to Spring Boot. Keep the public demo separate from that authenticated app.
+
+```sh
+cd public-demo
+npm ci
+npm test
+npm run build
+npm run dev
+```
+
+Deploy only `public-demo/dist/` to a static host. The Java Docker image excludes the demo. Its two Node tests load the simulator through Vite and check dashboard filters, request handling, privacy and tab isolation.
 
 ## Build a private release
 
