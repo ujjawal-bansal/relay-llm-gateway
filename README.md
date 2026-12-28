@@ -11,6 +11,8 @@ Relay routes text chat through one OpenAI-compatible endpoint to **Groq, Gemini,
 
 The React console shows which model answered, how long it took and what it cost. Open a request to inspect the redacted messages, replay them against another model or rate a cached answer.
 
+**[Try the public demo](https://relay-llm-gateway.gardendate256.chatgpt.site)** · Explore sample traffic, replay requests and [simulate a provider failure](https://relay-llm-gateway.gardendate256.chatgpt.site/#playground). The demo runs in your browser with simulated replies. Refresh to reset your session. Use the self-hosted gateway below for real API requests.
+
 ![Relay dashboard showing sample traffic, latency and spend](docs/overview.png)
 
 ## What Relay handles
