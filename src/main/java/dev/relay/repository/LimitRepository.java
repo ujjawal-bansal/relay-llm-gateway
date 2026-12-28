@@ -1,6 +1,7 @@
 package dev.relay.repository;
 
 import dev.relay.config.Settings;
+import dev.relay.model.Failure;
 import dev.relay.model.Team;
 import jakarta.annotation.PreDestroy;
 import java.time.*;
@@ -63,6 +64,13 @@ public class LimitRepository {
   private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
   private final Map<String, Long> ledger = new HashMap<>();
 
+  private record Session(String role, Instant expiry) {}
+
+  private record Attempts(long count, Instant expiry) {}
+
+  private final Map<String, Session> sessions = new HashMap<>();
+  private final Map<String, Attempts> logins = new HashMap<>();
+
   public LimitRepository(Settings cfg) {
     var pool =
         new org.apache.commons.pool2.impl.GenericObjectPoolConfig<redis.clients.jedis.Connection>();
@@ -70,7 +78,7 @@ public class LimitRepository {
     pool.setMaxIdle(16);
     pool.setMaxWait(Duration.ofSeconds(2));
     redis =
-        cfg.demo
+        cfg.inMemory()
             ? null
             : new JedisPooled(
                 pool, java.net.URI.create(cfg.get("REDIS_URL", "redis://localhost:6379")));
@@ -97,6 +105,22 @@ public class LimitRepository {
   }
 
   public long countLogin(String ip) {
+    if (redis == null) {
+      synchronized (logins) {
+        var now = Instant.now();
+        var entry = logins.get(ip);
+        if (entry == null || !entry.expiry().isAfter(now)) {
+          if (logins.size() >= 2048) {
+            logins.values().removeIf(v -> !v.expiry().isAfter(now));
+            if (logins.size() >= 2048) return Long.MAX_VALUE;
+          }
+          entry = new Attempts(0, now.plusSeconds(60));
+        }
+        var next = new Attempts(entry.count() + 1, entry.expiry());
+        logins.put(ip, next);
+        return next.count();
+      }
+    }
     String script =
         """
         local count=redis.call('INCR',KEYS[1])
@@ -107,14 +131,37 @@ public class LimitRepository {
   }
 
   public void registerSession(String id, String role, int ttl) {
+    if (redis == null) {
+      synchronized (sessions) {
+        var now = Instant.now();
+        sessions.values().removeIf(s -> !s.expiry().isAfter(now));
+        if (sessions.size() >= 512) throw new Failure(429, "Too many sessions");
+        sessions.put(id, new Session(role, now.plusSeconds(ttl)));
+      }
+      return;
+    }
     redis.setex("relay:session:" + id, ttl, role);
   }
 
   public boolean activeSession(String id, String role) {
+    if (redis == null) {
+      synchronized (sessions) {
+        var session = sessions.get(id);
+        return session != null
+            && session.role().equals(role)
+            && session.expiry().isAfter(Instant.now());
+      }
+    }
     return role.equals(redis.get("relay:session:" + id));
   }
 
   public void logout(String id) {
+    if (redis == null) {
+      synchronized (sessions) {
+        sessions.remove(id);
+      }
+      return;
+    }
     redis.del("relay:session:" + id);
   }
 

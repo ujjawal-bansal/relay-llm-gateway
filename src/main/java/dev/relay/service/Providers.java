@@ -111,7 +111,7 @@ public class Providers {
     if (!cb.tryAcquirePermission()) throw new Failure(503, "Circuit open");
     long start = System.nanoTime();
     try {
-      if (settings.demo) simulate(m, q, send);
+      if (settings.demo || m == Settings.SIMULATOR) simulate(m, q, send);
       else request(m, q, usage, send);
       cb.onSuccess(System.nanoTime() - start, TimeUnit.NANOSECONDS);
       health(m).updateAndGet(v -> Math.min(100, v + 4));
@@ -136,7 +136,7 @@ public class Providers {
   private void simulate(Model m, Query q, Consumer<String> send) throws InterruptedException {
     String prompt = q.messages().getLast().content();
     String answer = "Simulated reply from " + m.id() + ". You asked: " + prompt;
-    if (prompt.toLowerCase(Locale.ROOT).contains("gateway"))
+    if (m != Settings.SIMULATOR && prompt.toLowerCase(Locale.ROOT).contains("gateway"))
       answer =
           "An LLM gateway routes requests to multiple models through one API. It can enforce a team"
               + " budget, redact sensitive data, and switch providers when a request fails.";

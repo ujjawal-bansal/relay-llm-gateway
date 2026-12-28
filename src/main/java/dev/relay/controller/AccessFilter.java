@@ -51,7 +51,7 @@ class AccessFilter extends OncePerRequestFilter {
           return;
         }
         req.setAttribute("team", team);
-        res.setHeader("X-Relay-Mode", cfg.demo ? "demo" : "live");
+        res.setHeader("X-Relay-Mode", cfg.demo ? "demo" : cfg.standalone ? "standalone" : "live");
       } else {
         if (!req.getMethod().equals("GET") && !"1".equals(req.getHeader("X-Relay-Console"))) {
           ApiErrors.error(res, 403, "Missing console header");
@@ -66,6 +66,8 @@ class AccessFilter extends OncePerRequestFilter {
             return;
           }
           if (identity == null) {
+            if (cfg.standalone && Boolean.parseBoolean(cfg.get("RELAY_SHOW_PUBLIC_DEMO", "false")))
+              res.setHeader("X-Relay-Public-Demo", "1");
             ApiErrors.error(res, 401, "Sign in required");
             return;
           }

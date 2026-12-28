@@ -14,7 +14,7 @@ public class Database {
   private final JdbcTemplate db;
 
   public Database(Settings cfg) {
-    if (cfg.demo) {
+    if (cfg.inMemory()) {
       db = null;
       pool = null;
       return;

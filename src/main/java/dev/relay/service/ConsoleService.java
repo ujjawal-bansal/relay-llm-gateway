@@ -55,6 +55,8 @@ public class ConsoleService {
         monthlySavings(),
         "demo",
         cfg.demo,
+        "standalone",
+        cfg.standalone,
         "fx",
         cfg.fx,
         "models",

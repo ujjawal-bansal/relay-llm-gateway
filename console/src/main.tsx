@@ -83,12 +83,14 @@ function App() {
   const [showWorkspace, setShowWorkspace] = useState(false)
   const [error, setError] = useState('')
   const [auth, setAuth] = useState(false)
+  const [showPublicDemo, setShowPublicDemo] = useState(false)
   const [key, setKey] = useState('')
   const [rev, setRev] = useState(0)
   const refresh = useCallback(() => setRev((v) => v + 1), [])
   function failure(e: Error) {
     if (e.name === 'AbortError') return
     if (e instanceof ApiError && e.status === 401) {
+      setShowPublicDemo(e.showPublicDemo)
       setCfg(undefined)
       setLogs([])
       setDetail(undefined)
@@ -249,6 +251,14 @@ function App() {
               <button className="primary" onClick={login}>
                 Sign in
               </button>
+              {showPublicDemo && (
+                <div className="sample-link">
+                  <p>Just looking around? Try the dashboard with simulated requests.</p>
+                  <a href="https://relay-llm-gateway.gardendate256.chatgpt.site/" rel="noreferrer">
+                    Explore the public demo <ArrowUpRight size={16} />
+                  </a>
+                </div>
+              )}
             </>
           ) : error ? (
             <button
@@ -326,17 +336,19 @@ function App() {
             <Boxes size={19} />
           </span>
           <div>
-            {cfg.demo ? 'Acme AI' : 'Production'}
+            {cfg.demo ? 'Acme AI' : cfg.standalone ? 'Standalone' : 'Production'}
             <small>{cfg.demo ? 'Demo workspace' : cfg.role.toLowerCase() + ' access'}</small>
           </div>
           <ChevronsUpDown size={15} />
         </button>
         {showWorkspace && (
           <section className="popover stack">
-            <b>{cfg.demo ? 'Demo workspace' : 'Production'}</b>
+            <b>{cfg.demo ? 'Demo workspace' : cfg.standalone ? 'Standalone' : 'Production'}</b>
             <p>
               {cfg.demo
                 ? 'Explore sample traffic and simulate requests without API keys.'
+                : cfg.standalone
+                  ? 'This server keeps recent requests in memory. Restarts clear logs and reset budget counters.'
                 : 'This workspace sends requests to configured providers.'}
             </p>
             <button onClick={() => navigate('Settings')}>Workspace settings</button>

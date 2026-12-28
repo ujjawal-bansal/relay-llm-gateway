@@ -641,6 +641,23 @@ td > svg {
 .center section {
   width: min(380px, 100%);
 }
+.sample-link {
+  border-top: 1px solid var(--border);
+  padding-top: 17px;
+}
+.sample-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--purple);
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.sample-link a:hover {
+  text-decoration: underline;
+}
 .stack {
   display: flex;
   flex-direction: column;

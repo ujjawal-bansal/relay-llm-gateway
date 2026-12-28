@@ -2,6 +2,26 @@
 
 Use a dedicated private host with Docker Compose v2 and OpenSSL. This topology has a single broker, database and ledger. It cannot survive the loss of the host. Arrange encrypted backups and test recovery before relying on it for production traffic.
 
+## Single instance on Render
+
+For a portfolio deployment, create one **Docker Web Service** from the repository root, with the default Dockerfile, one instance and `/healthz` as the health check. The Java process serves the React console at `/` and listens on Render's `PORT`. Keep the local unauthenticated demo off the internet. Relay refuses to start in demo mode on Render.
+
+Use the service's **Environment** page for these settings. Generate three distinct random secrets of at least 32 bytes each, for example by running `openssl rand -hex 32` three times. Never commit them.
+
+| Variable | Value |
+| --- | --- |
+| `RELAY_MODE` | `standalone` |
+| `RELAY_ADMIN_KEY` | First secret. Use it to sign in to the console. |
+| `RELAY_JWT_SECRET` | Second secret. Used only by the server. |
+| `RELAY_TEAMS` | `[{"name":"Engineering","key":"<team-key>","budget":0.25,"rpm":15}]` with the third secret substituted. Apps use this key at `https://<service>.onrender.com/v1`. |
+| `RELAY_SECURE_COOKIES` | `true` |
+| `RELAY_DISABLED_PROVIDERS` | `OpenAI,Anthropic,Ollama` for a Groq and Gemini deployment |
+| `JAVA_TOOL_OPTIONS` | `-Xmx224m -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2` for a 512 MB instance |
+
+With no configured provider, the authenticated API exposes only `relay-simulator` for zero-cost streaming checks. Set `GROQ_API_KEY`, `GEMINI_API_KEY` or both, then **Save and deploy**. The simulator disappears when a provider is enabled. Check the model list with a team credential at `GET /v1/models`. An optional `RELAY_SHOW_PUBLIC_DEMO=true` links visitors to the separate sample dashboard from the login screen.
+
+Free instances sleep when idle. A restart clears sessions, prompt versions, logs, cache entries and rate and budget counters. The console retains up to 500 requests or four million characters, whichever comes first. Set spending limits at the provider. This mode runs without Kafka, Redis or PostgreSQL and skips semantic caching unless you configure a trusted embedding endpoint. Use the full Compose stack for durable budgets, distributed limits and pgvector.
+
 ## Private Ollama bundle
 
 The private Cloud preview is a simulated demo. This separate installation runs real Ollama inference and stores logs, budgets and cache entries on your host. Use a Linux server with Docker Engine, Docker Compose v2 with `--wait` support, Python 3.10+, a POSIX shell, OpenSSL and unzip. Allow room for the runtime images, model downloads and persistent data. The first run needs network access to the image and model registries. You do not need a provider account, JDK, public domain or inbound HTTP ports.

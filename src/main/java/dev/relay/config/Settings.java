@@ -13,6 +13,8 @@ public class Settings {
   public static final JsonMapper JSON = JsonMapper.builder().build();
   private final Environment env;
   public final boolean demo;
+  public final boolean standalone;
+  public static final Model SIMULATOR = new Model("relay-simulator", "Relay", 0, 0);
   private final String admin;
   public final List<Model> models;
   public final List<Team> teams;
@@ -32,9 +34,12 @@ public class Settings {
   public Settings(Environment env) {
     this.env = env;
     String mode = get("RELAY_MODE", "demo");
-    if (!Set.of("demo", "live").contains(mode))
+    if (!Set.of("demo", "live", "standalone").contains(mode))
       throw new IllegalArgumentException("Invalid RELAY_MODE");
     demo = mode.equals("demo");
+    standalone = mode.equals("standalone");
+    if (demo && Boolean.parseBoolean(get("RENDER", "false")))
+      throw new IllegalStateException("Render deployments must use standalone or live mode");
     for (String name : get("RELAY_DISABLED_PROVIDERS", "").split(",")) {
       if (name.isBlank()) continue;
       if (!PROVIDERS.contains(name.trim()))
@@ -43,7 +48,7 @@ public class Settings {
     }
     fx = Double.parseDouble(get("INR_PER_USD", "85"));
     admin = demo ? "" : get("RELAY_ADMIN_KEY", "");
-    models =
+    List<Model> catalog =
         List.of(
             JSON.readValue(
                 demo ? DEFAULT_MODELS : get("RELAY_MODELS", DEFAULT_MODELS), Model[].class));
@@ -69,7 +74,7 @@ public class Settings {
           || t.rpm() < 1) throw new IllegalStateException("Invalid team config or duplicate key");
     }
     names.clear();
-    for (Model m : models) {
+    for (Model m : catalog) {
       // Only Groq accepts a namespaced ID. It is a JSON field, never a URL path.
       boolean namespaced =
           "Groq".equals(m.provider())
@@ -77,10 +82,17 @@ public class Settings {
       if (m.id().length() > 100
           || (!namespaced && !m.id().matches("[a-zA-Z0-9._:-]{1,100}"))
           || !names.add(m.id())
+          || SIMULATOR.id().equals(m.id())
           || !PROVIDERS.contains(m.provider())
           || !(m.input() >= 0 && m.output() >= 0 && m.input() < 10000 && m.output() < 10000))
         throw new IllegalStateException("Invalid model configuration");
     }
+    // A probe for the authenticated API before a provider is connected. Never a failover target.
+    models = standalone && catalog.stream().noneMatch(this::enabled) ? List.of(SIMULATOR) : catalog;
+  }
+
+  public boolean inMemory() {
+    return demo || standalone;
   }
 
   public String get(String key, String fallback) {
@@ -105,6 +117,7 @@ public class Settings {
   }
 
   public boolean enabled(Model m) {
+    if (m == SIMULATOR) return standalone;
     if (disabled.contains(m.provider())) return false;
     return demo
         || (!url(m.provider()).isEmpty()

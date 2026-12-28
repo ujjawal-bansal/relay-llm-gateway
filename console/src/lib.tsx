@@ -6,6 +6,7 @@ import gemini from '@lobehub/icons-static-svg/icons/gemini-color.svg'
 import ollama from '@lobehub/icons-static-svg/icons/ollama.svg'
 
 export const logos: Record<string, string> = {
+  Relay: '/relay.svg',
   OpenAI: openai,
   Anthropic: claude,
   Groq: groq,
@@ -25,6 +26,7 @@ export type Config = {
   role: 'ADMIN' | 'OPERATOR' | 'VIEWER'
   monthlySavings: number
   demo: boolean
+  standalone: boolean
   fx: number
   threshold: number
   models: {
@@ -141,6 +143,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public showPublicDemo = false,
   ) {
     super(message)
   }
@@ -159,6 +162,11 @@ export async function api<T = void>(path: string, data?: unknown, signal?: Abort
   } catch {
     throw new Error('Gateway returned an unexpected response')
   }
-  if (!res.ok) throw new ApiError(res.status, json?.error?.message || 'Request failed')
+  if (!res.ok)
+    throw new ApiError(
+      res.status,
+      json?.error?.message || 'Request failed',
+      res.headers.get('X-Relay-Public-Demo') === '1',
+    )
   return json
 }

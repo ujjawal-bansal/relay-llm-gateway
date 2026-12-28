@@ -231,6 +231,12 @@ export function Playground({
           Demo workspace uses simulated replies. No provider keys or charges are involved.
         </div>
       )}
+      {cfg.standalone && model === 'relay-simulator' && (
+        <div className="notice">
+          This model simulates a stream for testing. Set GROQ_API_KEY or GEMINI_API_KEY on the
+          server and restart to use a real model.
+        </div>
+      )}
       {replay && (
         <div className="notice">
           Replaying redacted messages from {replay.model}. Choose another model to compare responses.
@@ -735,6 +741,8 @@ export function Settings({
       <p>
         {cfg.demo
           ? 'Sample data and simulated providers are enabled. Demo changes reset when the gateway restarts.'
+          : cfg.standalone
+            ? 'One server keeps recent logs, prompts and spend in memory. Restarts reset all three. Set a spending limit at your provider before using paid models.'
           : 'Production workspace. Team keys and provider access are managed on the server.'}
       </p>
       <label>

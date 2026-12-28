@@ -1,8 +1,10 @@
 package dev.relay.controller;
 
 import dev.relay.config.Settings;
+import dev.relay.model.Failure;
 import dev.relay.service.AccessService;
 import jakarta.servlet.http.*;
+import java.io.IOException;
 import java.util.*;
 import org.springframework.web.bind.annotation.*;
 
@@ -37,9 +39,17 @@ class SessionController {
   }
 
   @PostMapping("/console/login")
-  void login(
-      @RequestBody Map<String, String> body, HttpServletRequest req, HttpServletResponse res) {
-    String token = auth.login(body.get("key"), req.getRemoteAddr());
+  void login(HttpServletRequest req, HttpServletResponse res) throws IOException {
+    // Bound the only public JSON body even when sent with chunked transfer encoding.
+    byte[] bytes = req.getInputStream().readNBytes(4097);
+    if (bytes.length > 4096) throw new Failure(413, "Login request too large");
+    String credential;
+    try {
+      credential = Settings.JSON.readTree(bytes).path("key").asString("");
+    } catch (RuntimeException invalid) {
+      throw new Failure(400, "Expected a JSON object");
+    }
+    String token = auth.login(credential, req.getRemoteAddr());
     if (token != null) res.addCookie(cookie(token, AccessService.TTL, req));
   }
 

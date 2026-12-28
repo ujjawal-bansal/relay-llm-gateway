@@ -61,6 +61,7 @@ Stop the demo before starting another stack on port 3000.
 
 | Deployment | What you need |
 | --- | --- |
+| [Single instance on Render](docs/deployment.md#single-instance-on-render) | One Docker web service with console and team keys. Logs and budget counters reset on restart. |
 | [Private Ollama](docs/deployment.md#private-ollama-bundle) | The self-hosted bundle and a Linux host. The launcher downloads a CPU model and verifies streaming and cache reuse. |
 | [Hosted providers](docs/usage.md#live-deployment-with-docker-compose) | Docker Compose v2 and OpenSSL. Run `./configure`, set a provider key in the server's `.env`, then run `docker compose up -d --build --wait`. |
 

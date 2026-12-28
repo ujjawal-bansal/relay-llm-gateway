@@ -26,7 +26,7 @@ public class Ingestion implements RequestLog {
   Ingestion(Settings cfg, RequestRepository store, LiveUpdates feed) {
     this.store = store;
     this.feed = feed;
-    if (cfg.demo) {
+    if (cfg.inMemory()) {
       producer = null;
       return;
     }

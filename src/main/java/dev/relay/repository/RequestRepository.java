@@ -17,8 +17,16 @@ public class RequestRepository {
   private final JdbcTemplate db;
   private final Deque<Entry> memory = new ConcurrentLinkedDeque<>();
   private final Map<String, Integer> ratings = new ConcurrentHashMap<>();
+  private final boolean standalone;
+  private int retainedChars;
+
+  private static int sizeOf(Entry e) {
+    return e.response().length()
+        + e.query().messages().stream().mapToInt(m -> m.content().length()).sum();
+  }
 
   public RequestRepository(Settings cfg, Database database) {
+    standalone = cfg.standalone;
     db = database.jdbc();
     retentionDays = Long.parseLong(cfg.get("RELAY_LOG_RETENTION_DAYS", "0"));
     if (retentionDays < 0 || retentionDays > 36500)
@@ -41,6 +49,18 @@ public class RequestRepository {
   }
 
   public void save(Entry e) {
+    if (standalone) {
+      synchronized (memory) {
+        memory.addFirst(e);
+        retainedChars += sizeOf(e);
+        while (memory.size() > 500 || retainedChars > 4_000_000) {
+          var removed = memory.removeLast();
+          retainedChars -= sizeOf(removed);
+          ratings.remove(removed.id());
+        }
+      }
+      return;
+    }
     if (db == null) {
       memory.addFirst(e);
       return;
@@ -130,10 +150,12 @@ public class RequestRepository {
 
   public boolean rate(Rating r, String team) {
     if (db == null) {
-      if (memory.stream()
-          .anyMatch(e -> e.id().equals(r.id()) && (team.isEmpty() || e.team().equals(team)))) {
-        ratings.put(r.id(), r.value());
-        return true;
+      synchronized (memory) {
+        if (memory.stream()
+            .anyMatch(e -> e.id().equals(r.id()) && (team.isEmpty() || e.team().equals(team)))) {
+          ratings.put(r.id(), r.value());
+          return true;
+        }
       }
     } else if (db.update(
             "UPDATE requests SET rating=? WHERE id=? AND (?='' OR team=?)",
