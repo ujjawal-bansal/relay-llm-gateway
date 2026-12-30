@@ -5,7 +5,7 @@
 ![Spring Boot 4](https://img.shields.io/badge/Spring_Boot-4-287A36)
 ![React + TypeScript](https://img.shields.io/badge/React-TypeScript-07677D)
 
-[Architecture](#architecture) · [Quick start](#quick-start) · [Integration](#connect-an-app) · [Project structure](#project-structure) · [Benchmark](#benchmark) · [Testing](#build-and-test) · [Guides](#guides)
+[Live on Render](https://relay-llm-gateway-w3l5.onrender.com) · [Architecture](#architecture) · [Quick start](#quick-start) · [Integration](#connect-an-app) · [Project structure](#project-structure) · [Benchmark](#benchmark) · [Testing](#build-and-test) · [Guides](#guides)
 
 Relay gives applications one OpenAI-compatible API for **Gemini, Groq, Ollama, OpenAI and Anthropic**. Apps send a Relay team key. The gateway keeps provider credentials on the server, enforces team limits and streams the answer back.
 
